@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Movie Hub · My Watchlist</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="script/script.js"></script>
+</head>
+<body>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 3v18M17 3v18M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  </svg>
+
+  <div class="app">
+
+    <!-- ============ SIDEBAR (aria-current on My Watchlist) ============ -->
+    <aside class="sidebar">
+      <a class="brand" href="index.html">
+        <span class="brand-mark"><svg class="icon"><use href="#i-film"/></svg></span>
+        <span class="brand-name">MOVIE HUB</span>
+      </a>
+
+      <p class="eyebrow">Your personal collection</p>
+
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" class="nav-link"><svg class="icon"><use href="#i-grid"/></svg>Dashboard</a>
+        <a href="explore.html" class="nav-link"><svg class="icon"><use href="#i-compass"/></svg>Explore</a>
+        <a href="watchlist.html" class="nav-link" aria-current="page"><svg class="icon"><use href="#i-bookmark"/></svg>My Watchlist</a>
+        <a href="history.html" class="nav-link"><svg class="icon"><use href="#i-history"/></svg>Watch History</a>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="promo">
+          <svg class="icon promo-icon"><use href="#i-bookmark"/></svg>
+          <h3>Your list. Your pace.</h3>
+          <p>Keep the stories you love all in one place.</p>
+        </div>
+
+        <button class="workspace" type="button">
+          <span>
+            <strong>Personal workspace</strong>
+            <small>Just for you</small>
+          </span>
+          <svg class="icon"><use href="#i-chevron"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ============ MAIN ============ -->
+    <main class="main">
+
+      <div class="topbar">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="#">My collection</a><span>/</span><span aria-current="page">My Watchlist</span>
+        </nav>
+        <time id="today">Wednesday, November 18</time>
+      </div>
+
+      <header class="page-head">
+        <div>
+          <h1>My Watchlist</h1>
+          <p class="tagline">Good stories, neatly organized.</p>
+        </div>
+        <button class="btn-primary" id="add-title-button" type="button">
+          <svg class="icon"><use href="#i-plus"/></svg>Add title
+        </button>
+      </header>
+
+      <!-- Search + type filter + sort -->
+      <div class="toolbar toolbar--watchlist">
+        <label class="search">
+          <svg class="icon"><use href="#i-search"/></svg>
+          <input id="search" type="search" placeholder="Search your watchlist..." autocomplete="off">
+        </label>
+
+        <label class="select">
+          <select id="type-filter" aria-label="Filter by type">
+            <option value="all">All types</option>
+            <option value="movie">Movies</option>
+            <option value="series">Series</option>
+          </select>
+          <svg class="icon"><use href="#i-chevron"/></svg>
+        </label>
+
+        <p class="toolbar-count"><span id="collection-count">48</span> titles in your collection</p>
+
+        <label class="select">
+          <select id="sort" aria-label="Sort by">
+            <option value="added">Recently added</option>
+            <option value="title">Title A–Z</option>
+            <option value="year">Release year</option>
+          </select>
+          <svg class="icon"><use href="#i-chevron"/></svg>
+        </label>
+      </div>
+
+      <!-- Three status columns -->
+      <div class="board">
+
+        <!-- PLAN TO WATCH -->
+        <section class="column column--plan" aria-labelledby="plan-title">
+          <header class="column-head">
+            <span class="dot"></span>
+            <h2 id="plan-title">Plan to Watch</h2>
+            <span class="badge" id="badge-plan">18</span>
+          </header>
+
+          <div class="column-list" id="list-plan">
+
+            <!-- ONE SAMPLE CARD: this is the template your JS will repeat -->
+
+          </div>
+
+          <footer class="column-foot">
+            <p>Showing <span id="shown-plan">3</span> of <span id="total-plan">18</span> titles</p>
+            <a href="#">View all<svg class="icon"><use href="#i-arrow"/></svg></a>
+          </footer>
+        </section>
+
+        <!-- CURRENTLY WATCHING (empty, filled from Supabase later) -->
+        <section class="column column--watching" aria-labelledby="watching-title">
+          <header class="column-head">
+            <span class="dot"></span>
+            <h2 id="watching-title">Currently Watching</h2>
+            <span class="badge" id="badge-watching">6</span>
+          </header>
+          <div class="column-list" id="list-watching"></div>
+          <footer class="column-foot">
+            <p>Showing <span id="shown-watching">3</span> of <span id="total-watching">6</span> titles</p>
+            <a href="#">View all<svg class="icon"><use href="#i-arrow"/></svg></a>
+          </footer>
+        </section>
+
+        <!-- COMPLETED (empty, filled from Supabase later) -->
+        <section class="column column--done" aria-labelledby="done-title">
+          <header class="column-head">
+            <span class="dot"></span>
+            <h2 id="done-title">Completed</h2>
+            <span class="badge" id="badge-done">24</span>
+          </header>
+          <div class="column-list" id="list-done"></div>
+          <footer class="column-foot">
+            <p>Showing <span id="shown-done">3</span> of <span id="total-done">24</span> titles</p>
+            <a href="#">View all<svg class="icon"><use href="#i-arrow"/></svg></a>
+          </footer>
+        </section>
+
+      </div>
+
+      <p class="page-note">A place for every title, from “someday” to “so good.”</p>
+
+    </main>
+  </div>
+
+  <script>
+    document.getElementById('today').textContent =
+      new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  </script>
+</body>
+</html>

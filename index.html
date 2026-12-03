@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Movie Hub · Home</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="script/script.js"></script>
+</head>
+
+<body>
+
+  <!-- SVG sprite: define each icon once, reuse with <use href="#id"> -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-film" viewBox="0 0 24 24">
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <path d="M7 3v18M17 3v18M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4" />
+    </symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24">
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </symbol>
+    <symbol id="i-compass" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.5 8.5-2 5-5 2 2-5z" />
+    </symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24">
+      <path d="M6 3h12v18l-6-4-6 4z" />
+    </symbol>
+    <symbol id="i-history" viewBox="0 0 24 24">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5M12 7v5l3 2" />
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14" />
+    </symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24">
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </symbol>
+    <symbol id="i-up" viewBox="0 0 24 24">
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24">
+      <path d="m6 9 6 6 6-6" />
+    </symbol>
+    <symbol id="i-star" viewBox="0 0 24 24">
+      <path d="m12 2 3 7 7 .6-5.3 4.7 1.6 7.2-6.3-3.8-6.3 3.8 1.6-7.2L2 9.6 9 9z" fill="currentColor" stroke="none" />
+    </symbol>
+  </svg>
+
+  <div class="app">
+
+    <!-- ============ SIDEBAR ============ -->
+    <aside class="sidebar">
+      <a class="brand" href="index.html">
+        <span class="brand-mark"><svg class="icon">
+            <use href="#i-film" />
+          </svg></span>
+        <span class="brand-name">MOVIE HUB</span>
+      </a>
+
+      <p class="eyebrow">Your personal collection</p>
+
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" class="nav-link" aria-current="page"><svg class="icon">
+            <use href="#i-grid" />
+          </svg>Home</a>
+        <a href="explore.html" class="nav-link"><svg class="icon">
+            <use href="#i-compass" />
+          </svg>Explore</a>
+        <a href="watchlist.html" class="nav-link"><svg class="icon">
+            <use href="#i-bookmark" />
+          </svg>My Watchlist</a>
+        <a href="history.html" class="nav-link"><svg class="icon">
+            <use href="#i-history" />
+          </svg>Watch History</a>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="promo">
+          <svg class="icon promo-icon">
+            <use href="#i-bookmark" />
+          </svg>
+          <h3>Your list. Your pace.</h3>
+          <p>Keep the stories you love all in one place.</p>
+        </div>
+
+        <button class="workspace" type="button">
+          <span>
+            <strong>Personal workspace</strong>
+            <small>Just for you</small>
+          </span>
+          <svg class="icon">
+            <use href="#i-chevron" />
+          </svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ============ MAIN ============ -->
+    <main class="main">
+
+      <div class="topbar">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="#">My collection</a><span>/</span><span aria-current="page">Home</span>
+        </nav>
+        <time id="today">Wednesday, November 18</time>
+      </div>
+
+      <header class="page-head">
+        <div>
+          <h1>Home</h1>
+          <p class="tagline">A little less scrolling. A little more watching.</p>
+        </div>
+        <button class="btn-primary" type="button">
+          <svg class="icon">
+            <use href="#i-plus" />
+          </svg>Add title
+        </button>
+      </header>
+
+      <!-- Stat cards: each number has an id so the API can fill it in -->
+      <section class="stats" aria-label="Collection stats">
+        <article class="stat stat--wine">
+          <p class="stat-label">A home for your next watch</p>
+          <p class="stat-value"><strong id="stat-total">48</strong><span>stories in your collection</span></p>
+          <p class="stat-foot">Less searching. More great stories.</p>
+        </article>
+
+        <article class="stat stat--dark">
+          <p class="stat-label">Finished this month</p>
+          <p class="stat-value"><strong id="stat-month">4</strong><span>titles</span></p>
+          <p class="chip"><svg class="icon">
+              <use href="#i-up" />
+            </svg><span id="stat-month-diff">2 more than October</span></p>
+        </article>
+
+        <article class="stat stat--cream">
+          <p class="stat-label">Your average rating</p>
+          <p class="stat-value"><strong id="stat-rating">4.4</strong><span>/ 5</span></p>
+          <div class="stat-foot stat-foot--row">
+            <span class="stars" aria-hidden="true">
+              <svg class="icon">
+                <use href="#i-star" />
+              </svg><svg class="icon">
+                <use href="#i-star" />
+              </svg><svg class="icon">
+                <use href="#i-star" />
+              </svg><svg class="icon">
+                <use href="#i-star" />
+              </svg><svg class="icon">
+                <use href="#i-star" />
+              </svg>
+            </span>
+            <span>Across <span id="stat-rated">24</span> finished titles</span>
+          </div>
+        </article>
+      </section>
+
+      <div class="split">
+
+        <!-- Currently watching: empty on purpose, JS injects cards from the API -->
+        <section class="block" aria-labelledby="watching-title">
+          <div class="block-head">
+            <h2 id="watching-title">Currently watching</h2>
+            <a class="link-accent" href="watchlist.html?status=watching">View all <span id="watching-count">6</span><svg
+                class="icon">
+                <use href="#i-arrow" />
+              </svg></a>
+          </div>
+          <div id="currently-watching"></div>
+        </section>
+
+        <aside class="glance" aria-labelledby="glance-title">
+          <h2 id="glance-title">Your watchlist at a glance</h2>
+          <div class="glance-bar" role="img" aria-label="Watchlist breakdown">
+            <span class="seg seg--plan" style="flex:18"></span>
+            <span class="seg seg--watching" style="flex:6"></span>
+            <span class="seg seg--done" style="flex:24"></span>
+          </div>
+          <ul class="glance-list">
+            <li class="seg--plan"><span class="dot"></span>Plan to watch<strong id="count-plan">18</strong></li>
+            <li class="seg--watching"><span class="dot"></span>Currently watching<strong id="count-watching">6</strong>
+            </li>
+            <li class="seg--done"><span class="dot"></span>Completed<strong id="count-done">24</strong></li>
+          </ul>
+        </aside>
+      </div>
+
+      <!-- Recently added: empty on purpose, JS injects poster cards from the API -->
+      <section class="block" aria-labelledby="recent-title">
+        <div class="block-head">
+          <div>
+            <h2 id="recent-title">Recently added</h2>
+            <p class="subtle">A few new reasons to make time.</p>
+          </div>
+          <a class="link-accent" href="explore.html">Explore titles<svg class="icon">
+              <use href="#i-arrow" />
+            </svg></a>
+        </div>
+        <div id="recently-added"></div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    // Tiny enhancement: show today's real date (the text above is the fallback)
+    document.getElementById('today').textContent =
+      new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  </script>
+</body>
+
+</html>
