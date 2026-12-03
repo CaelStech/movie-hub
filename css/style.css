@@ -267,6 +267,23 @@ li.seg--done .dot { background: var(--done); }
 .explore-card { min-width: 0; padding-bottom: 22px; }
 .explore-description { color: var(--muted); font-size: 15px; line-height: 1.55; }
 
+.auth-main { max-width: 900px; }
+.auth-panels { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 520px; gap: 24px; }
+.auth-panel#signed-in-panel { max-width: 520px; }
+.auth-panel { padding: 30px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.auth-panel h2 { margin-bottom: 22px; font-size: 24px; font-weight: 600; }
+.auth-form { display: flex; flex-direction: column; gap: 18px; }
+.auth-field { display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 14px; }
+.auth-field input {
+  height: 50px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg); color: var(--text); font: inherit;
+}
+.auth-panel .btn-primary { justify-content: center; padding: 14px 20px; }
+.auth-copy { margin-top: 20px; color: var(--muted); font-size: 14px; }
+.auth-switch { padding: 0; color: var(--rose); text-decoration: underline; }
+.auth-message { margin-bottom: 20px; color: var(--done); }
+.auth-message--error { color: var(--rose); }
+
 .results-foot {
   display: flex; justify-content: space-between; gap: 16px;
   margin-top: 40px;
