@@ -5,6 +5,34 @@ const supabaseKey = 'sb_publishable_VWDJ_sKWRJrqpXI-rBiMKQ_JGV_EmjV';
 
 const db = createClient(supabaseUrl, supabaseKey);
 
+async function searchTMDB(query) {
+  if (typeof query !== 'string' || !query.trim()) {
+    throw new TypeError('Enter a search term.');
+  }
+
+  const { data, error } = await db.functions.invoke('tmdb', {
+    body: { query: query.trim() },
+  });
+
+  if (error) {
+    throw new Error(`TMDB search failed: ${error.message}`);
+  }
+
+  if (!data || !Array.isArray(data.results)) {
+    const functionMessage = data && typeof data.message === 'string'
+      ? ` The function replied: "${data.message}".`
+      : '';
+    throw new Error(
+      `TMDB search returned an unexpected response.${functionMessage} ` +
+      'Deploy the current supabase/functions/tmdb/index.ts function and set its TMDB_API_KEY secret.',
+    );
+  }
+
+  return data.results;
+}
+
+window.searchTMDB = searchTMDB;
+
 const authPage = document.querySelector('#auth-page');
 
 if (authPage) {

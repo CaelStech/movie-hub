@@ -50,6 +50,18 @@ RLS is the security boundary for database records. A frontend redirect or hidden
 
 The page uses the shared Supabase client and the existing publishable key. The key is intended for browser use; never place a Supabase `service_role` key in frontend code.
 
+## TMDB search
+
+The browser helper is exposed as `window.searchTMDB` for manual testing. In the browser console, call:
+
+```js
+searchTMDB("resident evil").then(console.log).catch(console.error);
+```
+
+The helper invokes the Supabase Edge Function named `tmdb`. That function validates the query and calls TMDB's multi-search endpoint. Set the TMDB v3 API key as an Edge Function secret named `TMDB_API_KEY`; do not put it in `script.js`, HTML, or a frontend `.env` file.
+
+Deploy the current `supabase/functions/tmdb/index.ts` function after setting its secret. The hosted function must be redeployed separately from editing the local file; until then an older placeholder deployment may return a `{ message: ... }` response instead of `{ results: [...] }`. For local Supabase development, set `TMDB_API_KEY` in the ignored local Supabase function secrets file and run the Supabase stack. `supabase/config.jsonc` enables the `tmdb` function and currently sets `verify_jwt` to `false`; the function wrapper still requires a valid Supabase publishable or secret API key.
+
 ## Authentication
 
 `auth.html` provides:
