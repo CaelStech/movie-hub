@@ -5,6 +5,28 @@ const supabaseKey = 'sb_publishable_VWDJ_sKWRJrqpXI-rBiMKQ_JGV_EmjV';
 
 const db = createClient(supabaseUrl, supabaseKey);
 
+async function getFunctionErrorMessage(error) {
+  const response = error && error.context;
+  if (response instanceof Response) {
+    const responseText = await response.clone().text();
+    if (responseText) {
+      try {
+        const body = JSON.parse(responseText);
+        if (typeof body.error === 'string') {
+          return body.error;
+        }
+        if (typeof body.message === 'string') {
+          return body.message;
+        }
+      } catch {
+        return responseText;
+      }
+    }
+  }
+
+  return error.message;
+}
+
 async function searchTMDB(query) {
   if (typeof query !== 'string' || !query.trim()) {
     throw new TypeError('Enter a search term.');
@@ -15,7 +37,7 @@ async function searchTMDB(query) {
   });
 
   if (error) {
-    throw new Error(`TMDB search failed: ${error.message}`);
+    throw new Error(`TMDB search failed: ${await getFunctionErrorMessage(error)}`);
   }
 
   if (!data || !Array.isArray(data.results)) {
@@ -37,7 +59,7 @@ async function addTMDBTitle(tmdbId, mediaType) {
   });
 
   if (error) {
-    throw new Error(`Could not add title to your watchlist: ${error.message}`);
+    throw new Error(`Could not add title to your watchlist: ${await getFunctionErrorMessage(error)}`);
   }
 
   if (!data || typeof data.alreadyAdded !== 'boolean') {
