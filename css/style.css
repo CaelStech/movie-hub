@@ -266,6 +266,18 @@ li.seg--done .dot { background: var(--done); }
 .explore-status--error { color: var(--rose); }
 .explore-card { min-width: 0; padding-bottom: 22px; }
 .explore-description { color: var(--muted); font-size: 15px; line-height: 1.55; }
+.tmdb-add-button {
+  align-self: flex-start;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--rose);
+  border-radius: 10px;
+  color: var(--rose);
+  font-weight: 600;
+  transition: background .2s, color .2s, opacity .2s;
+}
+.tmdb-add-button:hover:not(:disabled) { background: var(--rose); color: #2a1015; }
+.tmdb-add-button:disabled { cursor: default; opacity: .7; }
 
 .auth-main { max-width: 900px; }
 .auth-panels { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 520px; gap: 24px; }

@@ -31,6 +31,22 @@ async function searchTMDB(query) {
   return data.results;
 }
 
+async function addTMDBTitle(tmdbId, mediaType) {
+  const { data, error } = await db.functions.invoke('tmdb', {
+    body: { action: 'add', tmdbId, mediaType },
+  });
+
+  if (error) {
+    throw new Error(`Could not add title to your watchlist: ${error.message}`);
+  }
+
+  if (!data || typeof data.alreadyAdded !== 'boolean') {
+    throw new Error('The TMDB function returned an unexpected response while saving the title.');
+  }
+
+  return data;
+}
+
 window.searchTMDB = searchTMDB;
 
 const authPage = document.querySelector('#auth-page');
@@ -163,15 +179,140 @@ if (exploreGrid) {
   const status = document.querySelector('#explore-status');
   const resultCount = document.querySelector('#results-count');
   const showingCount = document.querySelector('#showing-count');
-  let titles = [];
+  const sectionTitle = document.querySelector('#discover-title');
+  let catalogTitles = [];
+  let tmdbResults = null;
+  let searchTimer;
+  let searchRequest = 0;
+  let isSearching = false;
+  const addedTMDBIds = new Set();
+
+  const setStatus = (message, isError = false) => {
+    status.textContent = message;
+    status.className = isError ? 'explore-status explore-status--error' : 'explore-status';
+    status.setAttribute('role', isError ? 'alert' : 'status');
+    status.hidden = !message;
+  };
+
+  const getGenres = (items) => [...new Set(
+    items.flatMap((item) => (item.genre || '').split(',').map((genre) => genre.trim()).filter(Boolean)),
+  )].sort((a, b) => a.localeCompare(b));
+
+  const updateGenreOptions = (items) => {
+    const selectedGenre = genreSelect.value;
+    genreSelect.replaceChildren();
+
+    const allGenres = document.createElement('option');
+    allGenres.value = '';
+    allGenres.textContent = 'All genres';
+    genreSelect.append(allGenres);
+
+    const genres = getGenres(items);
+    genres.forEach((genre) => {
+      const option = document.createElement('option');
+      option.value = genre;
+      option.textContent = genre;
+      genreSelect.append(option);
+    });
+
+    genreSelect.value = genres.includes(selectedGenre) ? selectedGenre : '';
+  };
+
+  const redirectToSignIn = () => {
+    const authUrl = new URL('auth.html', window.location.href);
+    authUrl.searchParams.set('returnTo', 'explore.html');
+    window.location.assign(authUrl);
+  };
+
+  const renderTitleCard = (title, isTMDBResult) => {
+    const card = document.createElement('article');
+    card.className = 'title-card explore-card';
+
+    const info = document.createElement('div');
+    info.className = 'title-info';
+
+    const heading = document.createElement('h3');
+    heading.textContent = title.title;
+    info.append(heading);
+
+    const runtime = title.runtime_minutes !== null && title.runtime_minutes !== undefined
+      ? `${title.runtime_minutes} min`
+      : null;
+    const metadata = [title.type, title.genre, title.release_year, runtime]
+      .filter((value) => value !== null && value !== undefined && value !== '');
+    if (metadata.length) {
+      const meta = document.createElement('p');
+      meta.className = 'title-meta';
+      meta.textContent = metadata.join(' · ');
+      info.append(meta);
+    }
+
+    if (title.description) {
+      const description = document.createElement('p');
+      description.className = 'explore-description';
+      description.textContent = title.description;
+      info.append(description);
+    }
+
+    if (title.rating !== null && title.rating !== undefined) {
+      const rating = document.createElement('p');
+      rating.className = 'title-meta title-meta--strong';
+      rating.textContent = `Rating: ${title.rating}`;
+      info.append(rating);
+    }
+
+    if (isTMDBResult) {
+      const button = document.createElement('button');
+      button.className = 'tmdb-add-button';
+      button.type = 'button';
+      const tmdbKey = `${title.media_type}:${title.id}`;
+      const wasAdded = addedTMDBIds.has(tmdbKey);
+      button.textContent = wasAdded ? 'Added to watchlist' : 'Add to My Watchlist';
+      button.disabled = wasAdded;
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        button.textContent = 'Adding...';
+        setStatus('');
+
+        try {
+          const { data: sessionData, error: sessionError } = await db.auth.getSession();
+          if (sessionError) {
+            throw new Error(`Could not check your sign-in: ${sessionError.message}`);
+          }
+          if (!sessionData.session) {
+            redirectToSignIn();
+            return;
+          }
+
+          const result = await addTMDBTitle(title.id, title.media_type);
+          addedTMDBIds.add(tmdbKey);
+          button.textContent = result.alreadyAdded ? 'Already in watchlist' : 'Added to watchlist';
+          setStatus(result.alreadyAdded
+            ? `${title.title} is already in your watchlist.`
+            : `${title.title} was added to your watchlist.`);
+        } catch (error) {
+          console.error('Could not add TMDB title:', error);
+          button.disabled = false;
+          button.textContent = 'Add to My Watchlist';
+          setStatus(error.message, true);
+        }
+      });
+      info.append(button);
+    }
+
+    card.append(info);
+    return card;
+  };
 
   const renderTitles = () => {
+    const sourceTitles = tmdbResults === null ? catalogTitles : tmdbResults;
     const searchTerm = searchInput.value.trim().toLocaleLowerCase();
     const selectedGenre = genreSelect.value;
     const selectedType = typeSelect.value;
-    const filteredTitles = titles.filter((title) => {
-      const matchesSearch = (title.title || '').toLocaleLowerCase().includes(searchTerm);
-      const matchesGenre = !selectedGenre || title.genre === selectedGenre;
+    const filteredTitles = sourceTitles.filter((title) => {
+      const matchesSearch = !searchTerm || (title.title || '').toLocaleLowerCase().includes(searchTerm);
+      const titleGenres = (title.genre || '').split(',').map((genre) => genre.trim());
+      const matchesGenre = !selectedGenre || titleGenres.includes(selectedGenre);
       const matchesType = !selectedType || title.type === selectedType;
       return matchesSearch && matchesGenre && matchesType;
     });
@@ -179,30 +320,172 @@ if (exploreGrid) {
     resultCount.textContent = String(filteredTitles.length);
     showingCount.textContent = String(filteredTitles.length);
     exploreGrid.replaceChildren();
+    sectionTitle.textContent = tmdbResults === null ? 'Discover something good' : 'TMDB search results';
 
     if (filteredTitles.length === 0) {
-      status.textContent = titles.length ? 'No titles match your filters.' : 'No titles found.';
-      status.hidden = false;
+      if (isSearching) {
+        return;
+      }
+      const message = tmdbResults !== null && tmdbResults.length === 0
+        ? 'No TMDB titles found.'
+        : sourceTitles.length
+          ? 'No titles match your filters.'
+          : 'No titles found.';
+      setStatus(message);
       return;
     }
 
-    status.hidden = true;
+    setStatus('');
     filteredTitles.forEach((title) => {
+      exploreGrid.append(renderTitleCard(title, tmdbResults !== null));
+    });
+  };
+
+  const loadTitles = async () => {
+    setStatus('Loading titles...');
+
+    const { data, error } = await db
+      .from('titles')
+      .select('id, title, type, genre, release_year, runtime_minutes, rating, description, poster_url, created_at')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('Could not load titles:', error);
+      setStatus(`Could not load titles: ${error.message}`, true);
+      resultCount.textContent = '0';
+      showingCount.textContent = '0';
+      return;
+    }
+
+    catalogTitles = data || [];
+    updateGenreOptions(catalogTitles);
+    renderTitles();
+  };
+
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    const query = searchInput.value.trim();
+    searchRequest += 1;
+    isSearching = false;
+
+    if (!query) {
+      tmdbResults = null;
+      updateGenreOptions(catalogTitles);
+      renderTitles();
+      return;
+    }
+
+    tmdbResults = [];
+    updateGenreOptions([]);
+    resultCount.textContent = '0';
+    showingCount.textContent = '0';
+    exploreGrid.replaceChildren();
+    isSearching = true;
+    setStatus('Searching TMDB...');
+    sectionTitle.textContent = 'TMDB search results';
+    const currentRequest = searchRequest;
+
+    searchTimer = setTimeout(async () => {
+      try {
+        const results = await searchTMDB(query);
+        if (currentRequest !== searchRequest) {
+          return;
+        }
+
+        tmdbResults = results;
+        isSearching = false;
+        updateGenreOptions(tmdbResults);
+        renderTitles();
+      } catch (error) {
+        if (currentRequest !== searchRequest) {
+          return;
+        }
+
+        console.error('Could not search TMDB:', error);
+        isSearching = false;
+        tmdbResults = [];
+        resultCount.textContent = '0';
+        showingCount.textContent = '0';
+        exploreGrid.replaceChildren();
+        setStatus(error.message, true);
+      }
+    }, 350);
+  });
+
+  genreSelect.addEventListener('change', renderTitles);
+  typeSelect.addEventListener('change', renderTitles);
+  loadTitles().catch((error) => {
+    console.error('Could not load titles:', error);
+    setStatus(`Could not load titles: ${error.message}`, true);
+    resultCount.textContent = '0';
+    showingCount.textContent = '0';
+  });
+}
+
+const watchlistPlan = document.querySelector('#list-plan');
+
+if (watchlistPlan) {
+  const status = document.querySelector('#watchlist-status');
+  const searchInput = document.querySelector('#search');
+  const typeSelect = document.querySelector('#type-filter');
+  const sortSelect = document.querySelector('#sort');
+  const collectionCount = document.querySelector('#collection-count');
+  const planBadge = document.querySelector('#badge-plan');
+  const planShown = document.querySelector('#shown-plan');
+  const planTotal = document.querySelector('#total-plan');
+  let savedTitles = [];
+
+  const setStatus = (message, isError = false) => {
+    status.textContent = message;
+    status.className = isError ? 'explore-status explore-status--error' : 'explore-status';
+    status.setAttribute('role', isError ? 'alert' : 'status');
+    status.hidden = !message;
+  };
+
+  const renderWatchlist = () => {
+    const query = searchInput.value.trim().toLocaleLowerCase();
+    const selectedType = typeSelect.value;
+    const sort = sortSelect.value;
+    const filtered = savedTitles.filter((title) => {
+      const matchesQuery = title.title.toLocaleLowerCase().includes(query);
+      const matchesType = selectedType === 'all' || title.type === selectedType;
+      return matchesQuery && matchesType;
+    });
+
+    filtered.sort((a, b) => {
+      if (sort === 'title') {
+        return a.title.localeCompare(b.title);
+      }
+      if (sort === 'year') {
+        return (b.release_year || 0) - (a.release_year || 0);
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+
+    watchlistPlan.replaceChildren();
+    filtered.forEach((title) => {
       const card = document.createElement('article');
-      card.className = 'title-card explore-card';
+      card.className = 'title-card';
+
+      const main = document.createElement('div');
+      main.className = 'title-main';
+      if (title.poster_url) {
+        const poster = document.createElement('img');
+        poster.className = 'poster';
+        poster.src = title.poster_url;
+        poster.alt = `${title.title} poster`;
+        poster.loading = 'lazy';
+        main.append(poster);
+      }
 
       const info = document.createElement('div');
       info.className = 'title-info';
-
       const heading = document.createElement('h3');
       heading.textContent = title.title;
       info.append(heading);
 
-      const runtime = title.runtime_minutes !== null && title.runtime_minutes !== undefined
-        ? `${title.runtime_minutes} min`
-        : null;
-      const metadata = [title.type, title.genre, title.release_year, runtime]
-        .filter((value) => value !== null && value !== undefined && value !== '');
+      const metadata = [title.type, title.genre, title.release_year, title.runtime_minutes && `${title.runtime_minutes} min`]
+        .filter(Boolean);
       if (metadata.length) {
         const meta = document.createElement('p');
         meta.className = 'title-meta';
@@ -216,63 +499,68 @@ if (exploreGrid) {
         description.textContent = title.description;
         info.append(description);
       }
-
-      if (title.rating !== null && title.rating !== undefined) {
-        const rating = document.createElement('p');
-        rating.className = 'title-meta title-meta--strong';
-        rating.textContent = `Rating: ${title.rating}`;
-        info.append(rating);
-      }
-
-      card.append(info);
-      exploreGrid.append(card);
+      main.append(info);
+      card.append(main);
+      watchlistPlan.append(card);
     });
+
+    const total = savedTitles.length;
+    collectionCount.textContent = String(total);
+    planBadge.textContent = String(total);
+    planTotal.textContent = String(total);
+    planShown.textContent = String(filtered.length);
+    document.querySelector('#badge-watching').textContent = '0';
+    document.querySelector('#total-watching').textContent = '0';
+    document.querySelector('#shown-watching').textContent = '0';
+    document.querySelector('#badge-done').textContent = '0';
+    document.querySelector('#total-done').textContent = '0';
+    document.querySelector('#shown-done').textContent = '0';
+
+    if (filtered.length === 0 && savedTitles.length > 0) {
+      setStatus('No titles match your filters.');
+    } else if (savedTitles.length === 0) {
+      setStatus('Your watchlist is empty. Search Explore and add titles to get started.');
+    } else {
+      setStatus('');
+    }
   };
 
-  const loadTitles = async () => {
-    status.hidden = false;
-    status.className = 'explore-status';
-    status.setAttribute('role', 'status');
-    status.textContent = 'Loading titles...';
-
-    const { data, error } = await db
-      .from('titles')
-      .select('id, title, type, genre, release_year, runtime_minutes, rating, description, poster_url, created_at')
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.error('Could not load titles:', error);
-      status.className = 'explore-status explore-status--error';
-      status.setAttribute('role', 'alert');
-      status.textContent = `Could not load titles: ${error.message}`;
-      resultCount.textContent = '0';
-      showingCount.textContent = '0';
+  const loadWatchlist = async () => {
+    setStatus('Loading your watchlist...');
+    const { data: sessionData, error: sessionError } = await db.auth.getSession();
+    if (sessionError) {
+      throw new Error(`Could not check your sign-in: ${sessionError.message}`);
+    }
+    if (!sessionData.session) {
+      setStatus('');
+      status.append('Sign in to view your personal watchlist. ');
+      const signInLink = document.createElement('a');
+      signInLink.href = 'auth.html?returnTo=watchlist.html';
+      signInLink.textContent = 'Sign in';
+      status.append(signInLink);
+      status.hidden = false;
       return;
     }
 
-    titles = data || [];
-    const genres = [...new Set(titles.map((title) => title.genre).filter(Boolean))]
-      .sort((a, b) => a.localeCompare(b));
-    genres.forEach((genre) => {
-      const option = document.createElement('option');
-      option.value = genre;
-      option.textContent = genre;
-      genreSelect.append(option);
-    });
+    const { data, error } = await db
+      .from('user_tmdb_titles')
+      .select('id, tmdb_id, title, type, genre, release_year, runtime_minutes, rating, description, poster_url, status, created_at')
+      .order('created_at', { ascending: false });
 
-    renderTitles();
+    if (error) {
+      throw new Error(`Could not load your watchlist: ${error.message}`);
+    }
+
+    savedTitles = data || [];
+    renderWatchlist();
   };
 
-  searchInput.addEventListener('input', renderTitles);
-  genreSelect.addEventListener('change', renderTitles);
-  typeSelect.addEventListener('change', renderTitles);
-  loadTitles().catch((error) => {
-    console.error('Could not load titles:', error);
-    status.className = 'explore-status explore-status--error';
-    status.setAttribute('role', 'alert');
-    status.textContent = `Could not load titles: ${error.message}`;
-    resultCount.textContent = '0';
-    showingCount.textContent = '0';
+  searchInput.addEventListener('input', renderWatchlist);
+  typeSelect.addEventListener('change', renderWatchlist);
+  sortSelect.addEventListener('change', renderWatchlist);
+  loadWatchlist().catch((error) => {
+    console.error('Could not load your watchlist:', error);
+    setStatus(error.message, true);
   });
 }
 

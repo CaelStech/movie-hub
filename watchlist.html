@@ -76,9 +76,9 @@
           <h1>My Watchlist</h1>
           <p class="tagline">Good stories, neatly organized.</p>
         </div>
-        <button class="btn-primary" id="add-title-button" type="button">
+        <a class="btn-primary" id="add-title-button" href="explore.html">
           <svg class="icon"><use href="#i-plus"/></svg>Add title
-        </button>
+        </a>
       </header>
 
       <!-- Search + type filter + sort -->
@@ -97,7 +97,7 @@
           <svg class="icon"><use href="#i-chevron"/></svg>
         </label>
 
-        <p class="toolbar-count"><span id="collection-count">48</span> titles in your collection</p>
+        <p class="toolbar-count"><span id="collection-count">0</span> titles in your collection</p>
 
         <label class="select">
           <select id="sort" aria-label="Sort by">
@@ -109,6 +109,8 @@
         </label>
       </div>
 
+      <p id="watchlist-status" class="explore-status" role="status" aria-live="polite">Loading your watchlist...</p>
+
       <!-- Three status columns -->
       <div class="board">
 
@@ -117,7 +119,7 @@
           <header class="column-head">
             <span class="dot"></span>
             <h2 id="plan-title">Plan to Watch</h2>
-            <span class="badge" id="badge-plan">18</span>
+            <span class="badge" id="badge-plan">0</span>
           </header>
 
           <div class="column-list" id="list-plan">
@@ -127,35 +129,35 @@
           </div>
 
           <footer class="column-foot">
-            <p>Showing <span id="shown-plan">3</span> of <span id="total-plan">18</span> titles</p>
+            <p>Showing <span id="shown-plan">0</span> of <span id="total-plan">0</span> titles</p>
             <a href="#">View all<svg class="icon"><use href="#i-arrow"/></svg></a>
           </footer>
         </section>
 
-        <!-- CURRENTLY WATCHING (empty, filled from Supabase later) -->
+        <!-- CURRENTLY WATCHING -->
         <section class="column column--watching" aria-labelledby="watching-title">
           <header class="column-head">
             <span class="dot"></span>
             <h2 id="watching-title">Currently Watching</h2>
-            <span class="badge" id="badge-watching">6</span>
+            <span class="badge" id="badge-watching">0</span>
           </header>
           <div class="column-list" id="list-watching"></div>
           <footer class="column-foot">
-            <p>Showing <span id="shown-watching">3</span> of <span id="total-watching">6</span> titles</p>
+            <p>Showing <span id="shown-watching">0</span> of <span id="total-watching">0</span> titles</p>
             <a href="#">View all<svg class="icon"><use href="#i-arrow"/></svg></a>
           </footer>
         </section>
 
-        <!-- COMPLETED (empty, filled from Supabase later) -->
+        <!-- COMPLETED -->
         <section class="column column--done" aria-labelledby="done-title">
           <header class="column-head">
             <span class="dot"></span>
             <h2 id="done-title">Completed</h2>
-            <span class="badge" id="badge-done">24</span>
+            <span class="badge" id="badge-done">0</span>
           </header>
           <div class="column-list" id="list-done"></div>
           <footer class="column-foot">
-            <p>Showing <span id="shown-done">3</span> of <span id="total-done">24</span> titles</p>
+            <p>Showing <span id="shown-done">0</span> of <span id="total-done">0</span> titles</p>
             <a href="#">View all<svg class="icon"><use href="#i-arrow"/></svg></a>
           </footer>
         </section>

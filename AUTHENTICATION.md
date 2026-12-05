@@ -42,25 +42,26 @@ RLS is the security boundary for database records. A frontend redirect or hidden
 `script/script.js` checks for the Explore page's `#titles-grid` element before running the catalog behavior. It then:
 
 1. Selects supported fields from `public.titles` and orders newest first.
-2. Builds genre options from the returned rows.
-3. Renders each title using DOM text nodes.
-4. Combines title search, genre selection, and movie/series type selection.
-5. Updates both result counts from the same filtered rows.
-6. Shows loading, no-results, and query-error messages.
+2. Builds genre options from the catalog rows and renders them using DOM text nodes.
+3. Searches TMDB when a non-empty query is entered, then applies genre and movie/series filters.
+4. Updates both result counts from the same filtered rows.
+5. Shows loading, no-results, and query-error messages.
 
 The page uses the shared Supabase client and the existing publishable key. The key is intended for browser use; never place a Supabase `service_role` key in frontend code.
 
 ## TMDB search
 
-The browser helper is exposed as `window.searchTMDB` for manual testing. In the browser console, call:
+Explore searches TMDB when a query is entered and shows movie and TV matches. Signed-in users can add selected results to their personal watchlist; these records are stored in `public.user_tmdb_titles`, protected by row-level security, and do not appear in the shared Explore catalog. The Watchlist page displays saved TMDB titles under Plan to Watch.
+
+The browser helper remains available as `window.searchTMDB` for manual testing. In the browser console, call:
 
 ```js
-searchTMDB("resident evil").then(console.log).catch(console.error);
+window.searchTMDB("resident evil").then(console.log).catch(console.error);
 ```
 
-The helper invokes the Supabase Edge Function named `tmdb`. That function validates the query and calls TMDB's multi-search endpoint. Set the TMDB v3 API key as an Edge Function secret named `TMDB_API_KEY`; do not put it in `script.js`, HTML, or a frontend `.env` file.
+Both search and add operations use the Supabase Edge Function named `tmdb`. Adding a result requires a signed-in user and saves only that user's record; no service-role key is exposed in the browser. Run `supabase/migrations/20261205143700_create_user_tmdb_titles.sql` in the Supabase SQL Editor to create the private table and its RLS policies.
 
-Deploy the current `supabase/functions/tmdb/index.ts` function after setting its secret. The hosted function must be redeployed separately from editing the local file; until then an older placeholder deployment may return a `{ message: ... }` response instead of `{ results: [...] }`. For local Supabase development, set `TMDB_API_KEY` in the ignored local Supabase function secrets file and run the Supabase stack. `supabase/config.jsonc` enables the `tmdb` function and currently sets `verify_jwt` to `false`; the function wrapper still requires a valid Supabase publishable or secret API key.
+Set the TMDB v3 API key as an Edge Function secret named `TMDB_API_KEY`; do not put it in `script.js`, HTML, or a frontend `.env` file. Deploy the current `supabase/functions/tmdb/index.ts` function after setting the secret. The hosted function must be redeployed separately from editing the local file. For local Supabase development, set `TMDB_API_KEY` in the ignored local Supabase function secrets file and run the Supabase stack. `supabase/config.jsonc` enables the `tmdb` function with platform JWT verification disabled; the function wrapper allows publishable-key searches and requires a signed-in user for adding titles.
 
 ## Authentication
 
