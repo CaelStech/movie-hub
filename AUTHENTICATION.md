@@ -1,124 +1,152 @@
-# Movie Hub project guide
+# Movie Hub system and authentication guide
 
-This guide documents the Supabase database, Explore page, authentication, and navigation work currently in the project. It also notes which pages still use sample content.
+This guide describes the current implementation in this repository. Supabase project settings may differ between local development and the hosted project; verify both when deploying.
 
-## Project structure
+## What the app does
 
-- `index.html` — dashboard
-- `explore.html` — public movie and series catalog
-- `watchlist.html` — watchlist layout
-- `history.html` — watch-history layout
-- `auth.html` — sign-in, account creation, and sign-out
-- `script/script.js` — shared Supabase client, auth handlers, and Explore data loading
-- `css/style.css` — shared styling
-- `supabase/schema.sql` — PostgreSQL tables, constraints, indexes, and RLS policies
+Movie Hub is a browser-based movie and series catalog built as separate static HTML pages. It uses Supabase for authentication and database access, and a Supabase Edge Function to search TMDB and save TMDB titles to a user's list.
 
-Each HTML file is a separate page. Navigation between them performs a normal browser page load.
+| Page | Current behavior |
+| --- | --- |
+| `index.html` | Dashboard layout and sample statistics/cards. It does not load user data. |
+| `explore.html` | Loads public catalog rows from Supabase; a search query instead searches TMDB. Signed-in users can add TMDB search results to their watchlist. |
+| `watchlist.html` | Loads the signed-in user's saved TMDB titles. Supports title search, movie/series filtering, and sorting. |
+| `history.html` | Static layout with sample statistics; it is not connected to a user's viewing history. |
+| `auth.html` | Email/password sign-in, account creation, session display, and sign-out. |
 
-## Database design
+Navigation is regular browser navigation between HTML files. All pages are accessible while signed out; the personal Watchlist displays a sign-in prompt.
 
-Run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor to create the database objects.
+## Project files
 
-### Tables
-
-- `public.titles` stores shared catalog entries. Its `type` is `movie` or `series`; it also stores genre, year, runtime, rating, description, poster URL, and creation time.
-- `public.episodes` stores numbered episodes for a series and references `titles`.
-- `public.user_library` joins a Supabase Auth user to a title. It stores `status` (`plan_to_watch`, `watching`, or `completed`), `progress_minutes`, personal rating, review, and timestamps.
-
-The schema creates empty tables; it does not add example titles. The frontend currently reads `titles` in Explore. Watchlist, History, and Dashboard have not yet been connected to `user_library`.
-
-### Row-level security (RLS)
-
-RLS is enabled on all three tables:
-
-- Anyone can read titles and episodes.
-- Signed-in users can read, insert, update, and delete only their own `user_library` rows. The policies compare `user_id` to `auth.uid()`.
-- There are no browser policies to insert or edit shared catalog entries; manage those through the Supabase dashboard or a trusted server.
-
-RLS is the security boundary for database records. A frontend redirect or hidden page is not a substitute for RLS.
-
-## Explore page
-
-`script/script.js` checks for the Explore page's `#titles-grid` element before running the catalog behavior. It then:
-
-1. Selects supported fields from `public.titles` and orders newest first.
-2. Builds genre options from the catalog rows and renders them using DOM text nodes.
-3. Searches TMDB when a non-empty query is entered, then applies genre and movie/series filters.
-4. Updates both result counts from the same filtered rows.
-5. Shows loading, no-results, and query-error messages.
-
-The page uses the shared Supabase client and the existing publishable key. The key is intended for browser use; never place a Supabase `service_role` key in frontend code.
-
-## TMDB search
-
-Explore searches TMDB when a query is entered and shows movie and TV matches. Signed-in users can add selected results to their personal watchlist; these records are stored in `public.user_tmdb_titles`, protected by row-level security, and do not appear in the shared Explore catalog. The Watchlist page displays saved TMDB titles under Plan to Watch.
-
-The browser helper remains available as `window.searchTMDB` for manual testing. In the browser console, call:
-
-```js
-window.searchTMDB("resident evil").then(console.log).catch(console.error);
-```
-
-Both search and add operations use the Supabase Edge Function named `tmdb`. Adding a result requires a signed-in user and saves only that user's record; no service-role key is exposed in the browser. Run `supabase/migrations/20261205143700_create_user_tmdb_titles.sql` in the Supabase SQL Editor to create the private table and its RLS policies.
-
-Set the TMDB v3 API key as an Edge Function secret named `TMDB_API_KEY`; do not put it in `script.js`, HTML, or a frontend `.env` file. Deploy the current `supabase/functions/tmdb/index.ts` function after setting the secret. The hosted function must be redeployed separately from editing the local file. For local Supabase development, set `TMDB_API_KEY` in the ignored local Supabase function secrets file and run the Supabase stack. `supabase/config.jsonc` enables the `tmdb` function with platform JWT verification disabled; the function wrapper allows publishable-key searches and requires a signed-in user for adding titles.
+- `script/script.js` — shared Supabase client, authentication, Explore, and Watchlist behavior. Page-specific code runs only when that page's expected elements exist.
+- `css/style.css` — shared styles.
+- `supabase/schema.sql` — catalog, episodes, personal library, and personal TMDB-title tables, constraints, triggers, grants, and row-level security (RLS) policies.
+- `supabase/migrations/20261205143700_create_user_tmdb_titles.sql` — migration for the personal TMDB-title table and its access policies.
+- `supabase/functions/tmdb/index.ts` — server-side TMDB search and save endpoint.
+- `supabase/functions/tmdb/deno.json` — Edge Function import mappings.
+- `supabase/config.jsonc` — local Supabase and Edge Function settings.
+- `.gitignore` — excludes `.env` files and `node modules/.env`.
 
 ## Authentication
 
-`auth.html` provides:
+The Account page uses Supabase Auth:
 
-- Email/password sign-in using `db.auth.signInWithPassword`.
-- Account creation using `db.auth.signUp`.
-- Sign-out using `db.auth.signOut`.
-- Current-session display using `db.auth.getSession`.
-- Visible status and error messages, including a prompt to confirm email when Supabase requires it.
+- Sign-in calls `signInWithPassword` with the submitted email and password.
+- Account creation calls `signUp` and sets the confirmation redirect to the current site's `auth.html`.
+- If sign-up returns a session, the user is sent to the requested in-app destination (or Dashboard). Otherwise, the page asks the user to check their email.
+- Sign-out calls `signOut`. The page checks `getSession` on load and displays the current user's email when signed in.
+- The `returnTo` parameter is restricted to known in-app pages on the same origin; other destinations fall back to Dashboard.
+- The Supabase JavaScript client manages the browser session. Passwords are handled by Supabase Auth and are not stored in Movie Hub's public tables.
 
-Passwords are handled by Supabase Auth and are not stored in Movie Hub tables. The Supabase SDK persists the browser session.
+The sign-up form requires a password of at least six characters. Supabase's local config also sets the minimum to six; configure the hosted project separately if a different policy is required.
 
-### Supabase dashboard setup
+### Configure Auth URLs and email
 
-1. Under **Authentication → Providers**, enable **Email**.
-2. Under **Authentication → URL Configuration**, set the Site URL to the local server URL you use.
-3. Add the account page URL to allowed redirect URLs for local development and deployment, for example:
-   - `http://localhost:8000/auth.html`
-   - `https://your-site.example/auth.html`
-4. Choose whether users must confirm their email. If confirmation is enabled, they must follow the email link before signing in.
+The checked-in local config currently uses `http://127.0.0.1:3000` as its Site URL, enables email sign-up, and disables email confirmation. These values apply to local Supabase development only; hosted project settings are managed separately.
 
-Use the same host and port in the browser as in Supabase's URL settings. Serve the project over HTTP; opening the HTML files as `file://` does not support the ES module import reliably.
+For the environment you are using:
 
-## Navigation and visual fixes
+1. Enable the Email provider in Supabase Auth.
+2. Set the Site URL to the exact origin used to serve the app, such as `http://127.0.0.1:3000`.
+3. Add the account redirect URL to the allowed redirect URLs, such as `http://127.0.0.1:3000/auth.html`. Use the matching HTTPS URL for deployment.
+4. Choose whether email confirmation is required. When enabled, users must confirm before signing in; configure working email delivery for the hosted project.
+5. Use the same hostname and port in the browser as in the Site URL and redirect settings. `localhost` and `127.0.0.1` are different origins.
 
-- Every page has an Account link with the same SVG user icon. Each page defines its own inline SVG symbol because the sprite is local to that HTML document.
-- Account-page navigation uses the same icons and shared sidebar styling as the other pages.
-- All five pages are navigable while signed out. A previous client-side session gate sent signed-out visitors back to Account and caused a content flash; that gate was removed.
-- The Account forms use a single-column layout on desktop and mobile.
+The local `additional_redirect_urls` entry currently lists `https://127.0.0.1:3000`, while the Site URL is HTTP and the app requests a redirect to `/auth.html`. Ensure the actual account-page redirect URL is allowed in the Supabase environment being tested.
 
-Dashboard, Watchlist, and History are currently static mockups. They remain navigable while signed out because they do not yet query private collection data. When those pages are connected to `user_library`, keep RLS enabled and add a sign-in prompt as a user-experience improvement if desired.
+## Database and access control
 
-## Local run and test checklist
+Apply `supabase/schema.sql` in the Supabase SQL Editor to create the full schema. If the hosted project already has the base schema and only needs TMDB watchlist support, apply `supabase/migrations/20261205143700_create_user_tmdb_titles.sql`. The migration is safe to re-run for the objects it defines.
 
-From the project directory, start a static server, for example:
+### Tables
+
+- `public.titles` — shared catalog records, including type (`movie` or `series`), genre, release year, runtime, rating, description, poster URL, and creation time.
+- `public.episodes` — numbered episodes linked to a catalog title.
+- `public.user_library` — a user's relationship to a shared catalog title, with status (`plan_to_watch`, `watching`, or `completed`), progress, personal rating, review, and timestamps.
+- `public.user_tmdb_titles` — a user's saved TMDB title and copied display metadata, with TMDB ID, status, and timestamps. Each user can save a given TMDB ID once.
+
+The schema creates tables but does not seed catalog titles. The Explore catalog therefore stays empty until `public.titles` has data.
+
+### RLS and grants
+
+RLS is enabled on all four tables:
+
+- Catalog titles and episodes can be read by anonymous and authenticated users.
+- `user_library` and `user_tmdb_titles` allow authenticated users to select, insert, update, and delete rows only when `user_id` matches `auth.uid()`.
+- There are no browser policies to create or edit shared catalog titles or episodes.
+- Update triggers maintain `updated_at` on the two personal tables.
+
+RLS and database grants enforce data access; hiding a page or checking sign-in in JavaScript is only a user-experience measure. Never put a Supabase `service_role` key in browser code.
+
+### Implemented versus not yet connected
+
+The Watchlist currently reads `public.user_tmdb_titles`. Although its table supports all three statuses, the current page renders fetched records in the Plan to Watch column and reports zero for Currently Watching and Completed. It does not yet change a title's status or remove titles.
+
+`public.user_library` is defined and protected by RLS, but no current page reads or writes it. Dashboard and History remain static mockups; their sample numbers are not a user's actual data.
+
+## Explore and TMDB
+
+When Explore loads, it reads `public.titles` ordered by creation time and builds genre filters from those records. With a non-empty search field, it instead searches TMDB; the request is debounced by 350 ms. Search results can be filtered by movie/series type and genre. Clearing the query returns to the Supabase catalog. Loading, empty, and error states are shown on the page.
+
+TMDB requests go through the Edge Function named `tmdb`:
+
+- Search sends `{ query }` and returns movie and TV results with normalized metadata.
+- Add sends `{ action: "add", tmdbId, mediaType }`, fetches the title details server-side, and inserts the title into the caller's `user_tmdb_titles` rows with `plan_to_watch` status.
+- Search accepts the public/publishable client; adding requires an authenticated user. The function uses the caller's Supabase context, and RLS still limits database access to that user.
+- The function rejects unsupported methods/actions and invalid inputs, and returns explicit errors when TMDB or database operations fail.
+- `window.searchTMDB(query)` is available for browser-console testing.
+
+### TMDB secret and deployment
+
+Set the TMDB v3 API key as an Edge Function secret named `TMDB_API_KEY`. Do not put this secret in HTML, `script/script.js`, or any other browser-delivered file. Deploy the `tmdb` function after setting the secret; editing the local function source does not update the hosted deployment.
+
+`supabase/config.jsonc` enables the function and sets platform `verify_jwt` to `false`; the function wrapper handles publishable-key versus user authentication, and explicitly requires a user for the add action. Keep that application-level check and the table's RLS policies in place.
+
+For local development, configure `TMDB_API_KEY` through Supabase's local function secrets mechanism, then start the local Supabase stack and serve the frontend over HTTP. Do not commit local secrets.
+
+## Run locally
+
+1. Configure and start the Supabase project. Apply the schema or the required migration, and set the TMDB secret if testing TMDB search/add.
+2. Serve the repository over HTTP. For example, from the project root:
+
+   ```powershell
+   python -m http.server 3000 --bind 127.0.0.1
+   ```
+
+3. Open `http://127.0.0.1:3000/` and confirm the Auth Site URL and allowed redirect URL match that origin.
+4. Open Account to create an account or sign in. With local email confirmation enabled, view the confirmation message in the local Supabase email testing service; hosted email delivery must be configured separately.
+
+Do not open the HTML files using `file://`; the app imports the Supabase SDK as an ES module.
+
+## Troubleshooting
+
+- **Redirect URL not allowed:** Add the exact account-page URL for the origin/port in use to Supabase's allowed redirect URLs.
+- **Account confirmation does not arrive:** Check whether confirmation is enabled, inspect the local email testing service for local development, or verify hosted SMTP/email delivery.
+- **Explore has no catalog titles:** `public.titles` has no seed data by default. Add catalog rows through a trusted administrative path.
+- **TMDB search reports it is not configured:** Set `TMDB_API_KEY` as an Edge Function secret and deploy/restart the function in the target environment.
+- **TMDB function returns an unexpected response:** Confirm the deployed function matches `supabase/functions/tmdb/index.ts` and check its logs and TMDB API key.
+- **Watchlist query fails:** Confirm the table migration/schema was applied and that the signed-in user is authenticated. RLS is expected to prevent access to other users' rows.
+- **Supabase request fails locally:** Confirm the local Supabase services are running and that the frontend client URL/key in `script/script.js` point to the intended Supabase project.
+
+## Manual verification
+
+There is no package manifest or automated test suite in the current repository. A basic JavaScript syntax check is:
 
 ```powershell
-python -m http.server 8000
+node --check script\script.js
 ```
 
-Then open `http://localhost:8000/`. For a quick manual check:
+Then manually verify:
 
-1. Visit Explore and check that titles, genre filtering, type filtering, and search work.
-2. Use the sidebar to visit Dashboard, Watchlist, History, Explore, and Account.
-3. Create an account and confirm the email if required by the Supabase project.
-4. Sign in, verify the Account page shows the signed-in email, then sign out.
-5. Check browser errors if Supabase reports a missing table, blocked redirect URL, or failed query.
+1. Explore loads catalog rows, and its type/genre filters and TMDB search work.
+2. A signed-out visitor can navigate all pages; Watchlist prompts for sign-in.
+3. Sign-up, email confirmation (if enabled), sign-in, session display, sign-out, and a valid `returnTo` destination work.
+4. A signed-in user can add a TMDB result, see it in Watchlist, and search/filter/sort the saved list.
+5. Use two test accounts to verify each account can only read its own saved rows.
 
-During development, the auth UI and page navigation were checked in a browser using mocked Supabase responses. JavaScript syntax was checked with `node --check script\script.js`. This does not replace testing sign-up against the real Supabase project.
+## Next steps
 
-## Next implementation step
-
-Connect Watchlist, History, and Dashboard to `user_library`:
-
-- Read rows for the current authenticated user and join each row to its `titles` entry.
-- Add and remove titles from a user's library.
-- Update status, progress, ratings, and reviews.
-- Replace static counts and cards with values derived from the user's rows.
-- Test with two accounts to confirm RLS prevents cross-user access.
+- Populate and manage the shared catalog through a trusted administrative workflow.
+- Connect Dashboard, History, and `user_library` to authenticated user data.
+- Add Watchlist status changes, removal, and proper rendering for each status.
+- Add focused automated tests for auth redirects, TMDB function behavior, and personal-data access.
