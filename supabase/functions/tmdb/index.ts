@@ -102,6 +102,7 @@ export default {
     }
 
     const action = body.action ?? "search";
+    console.log(`Action: ${action}, AuthMode: ${ctx.authMode}`);
     if (action !== "search" && action !== "trending" && action !== "add") {
       return Response.json({ error: "Unsupported TMDB action." }, { status: 400 });
     }

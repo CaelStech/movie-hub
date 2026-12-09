@@ -56,14 +56,14 @@ The local `additional_redirect_urls` entry currently lists `https://127.0.0.1:30
 
 ## Database and access control
 
-Apply `supabase/schema.sql` in the Supabase SQL Editor to create the full schema. If the hosted project already has the base schema and only needs TMDB watchlist support, apply `supabase/migrations/20261205143700_create_user_tmdb_titles.sql`. The migration is safe to re-run for the objects it defines.
+Apply `supabase/schema.sql` in the Supabase SQL Editor to create the full schema. If the hosted project already has the base schema and only needs TMDB watchlist support, apply `supabase/migrations/20261205143700_create_user_tmdb_titles.sql`. If `user_tmdb_titles` already existed before that migration, also apply `supabase/migrations/20261209134500_add_tmdb_title_metadata_columns.sql`; `CREATE TABLE IF NOT EXISTS` does not add missing columns to an existing table.
 
 ### Tables
 
 - `public.titles` — shared catalog records, including type (`movie` or `series`), genre, release year, runtime, rating, description, poster URL, and creation time.
 - `public.episodes` — numbered episodes linked to a catalog title.
 - `public.user_library` — a user's relationship to a shared catalog title, with status (`plan_to_watch`, `watching`, or `completed`), progress, personal rating, review, and timestamps.
-- `public.user_tmdb_titles` — a user's saved TMDB title and copied display metadata, with TMDB ID, status, and timestamps. Each user can save a given TMDB ID once.
+- `public.user_tmdb_titles` — a user's saved TMDB title and copied display metadata, including genre, release year, runtime, TMDB ID, status, and timestamps. Each user can save a given TMDB ID once.
 
 The schema creates tables but does not seed catalog titles. Explore gets its default and search results directly from TMDB through the Edge Function, not from `public.titles`.
 
@@ -80,7 +80,7 @@ RLS and database grants enforce data access; hiding a page or checking sign-in i
 
 ### Implemented versus not yet connected
 
-The Watchlist currently reads `public.user_tmdb_titles`. Although its table supports all three statuses, the current page renders fetched records in the Plan to Watch column and reports zero for Currently Watching and Completed. It does not yet change a title's status or remove titles.
+The Watchlist reads `public.user_tmdb_titles`, groups rows by their saved status, and allows authenticated users to move a title between Plan to Watch, Currently Watching, and Completed. The schema and migration already include the status check, per-user update policy, `authenticated` update grant, and `updated_at` trigger; no additional database change is needed when those are applied. The page does not yet remove titles.
 
 `public.user_library` is defined and protected by RLS, but no current page reads or writes it. Dashboard and History remain static mockups; their sample numbers are not a user's actual data.
 
@@ -149,5 +149,5 @@ Then manually verify:
 
 - Populate and manage the shared catalog through a trusted administrative workflow.
 - Connect Dashboard, History, and `user_library` to authenticated user data.
-- Add Watchlist status changes, removal, and proper rendering for each status.
+- Add Watchlist title removal.
 - Add focused automated tests for auth redirects, TMDB function behavior, and personal-data access.

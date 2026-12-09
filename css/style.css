@@ -358,6 +358,29 @@ li.seg--done .dot { background: var(--done); }
 .column-foot a { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font-weight: 500; }
 .column--watching .column-foot a { color: var(--rose); }
 .column-foot .icon { width: 16px; height: 16px; }
+.column-list .title-foot {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 12px;
+}
+.watchlist-status-control {
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+.watchlist-status-select {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #2a272c;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.watchlist-status-select:disabled { cursor: wait; opacity: .6; }
 
 /* Title card */
 .title-card { padding: 22px 22px 0; border-radius: 18px; background: #232126; }
