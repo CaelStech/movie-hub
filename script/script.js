@@ -4,6 +4,38 @@ const supabaseUrl = 'https://tjzutvmydgaqohwmxazo.supabase.co';
 const supabaseKey = 'sb_publishable_VWDJ_sKWRJrqpXI-rBiMKQ_JGV_EmjV';
 
 const db = createClient(supabaseUrl, supabaseKey);
+let guestSessionPromise = null;
+
+async function getOrCreateSession() {
+  const { data, error } = await db.auth.getSession();
+  if (error) {
+    throw new Error(`Could not check your session: ${error.message}`);
+  }
+  if (data.session) {
+    return data.session;
+  }
+
+  if (!guestSessionPromise) {
+    guestSessionPromise = db.auth.signInAnonymously().then(({ data: guestData, error: guestError }) => {
+      if (guestError) {
+        if (/anonymous.*(?:disabled|not enabled)/i.test(guestError.message)) {
+          throw new Error(
+            'Guest sign-in is disabled for this Supabase project. Enable Anonymous Sign-Ins in its Auth settings.',
+          );
+        }
+        throw new Error(`Could not start a guest session: ${guestError.message}`);
+      }
+      if (!guestData.session) {
+        throw new Error('Supabase did not return a guest session.');
+      }
+      return guestData.session;
+    }).finally(() => {
+      guestSessionPromise = null;
+    });
+  }
+
+  return guestSessionPromise;
+}
 
 async function getFunctionErrorMessage(error) {
   const response = error && error.context;
@@ -71,8 +103,13 @@ async function loadTrendingTMDB() {
   return data.results;
 }
 
-async function addTMDBTitle(tmdbId, mediaType) {
+async function addTMDBTitle(tmdbId, mediaType, accessToken) {
+  if (typeof accessToken !== 'string' || !accessToken) {
+    throw new Error('Supabase did not provide an access token for this session.');
+  }
+
   const { data, error } = await db.functions.invoke('tmdb', {
+    headers: { Authorization: `Bearer ${accessToken}` },
     body: { action: 'add', tmdbId, mediaType },
   });
 
@@ -99,6 +136,10 @@ if (authPage) {
   const authMessage = document.querySelector('#auth-message');
   const signedInPanel = document.querySelector('#signed-in-panel');
   const authForms = document.querySelector('#auth-forms');
+  const sessionHeading = document.querySelector('#session-heading');
+  const sessionDescription = document.querySelector('#session-description');
+  const signOutButton = document.querySelector('#sign-out-button');
+  let isAnonymousSession = false;
   const returnTargets = new Set(['index.html', 'watchlist.html', 'history.html', 'explore.html']);
   const requestedTarget = new URLSearchParams(window.location.search).get('returnTo');
   const targetUrl = new URL(requestedTarget || 'index.html', window.location.href);
@@ -176,7 +217,14 @@ if (authPage) {
     }
   });
 
-  document.querySelector('#sign-out-button').addEventListener('click', async () => {
+  signOutButton.addEventListener('click', async () => {
+    if (
+      isAnonymousSession &&
+      !window.confirm('Ending this guest session will make its watchlist inaccessible from this browser. Continue?')
+    ) {
+      return;
+    }
+
     try {
       const { error } = await db.auth.signOut();
       if (error) {
@@ -186,6 +234,7 @@ if (authPage) {
 
       signedInPanel.hidden = true;
       authForms.hidden = false;
+      isAnonymousSession = false;
       showMessage('You are signed out.');
     } catch (error) {
       console.error('Could not sign out:', error);
@@ -202,7 +251,17 @@ if (authPage) {
     if (data.session) {
       authForms.hidden = true;
       signedInPanel.hidden = false;
-      document.querySelector('#signed-in-email').textContent = data.session.user.email;
+      isAnonymousSession = Boolean(data.session.user.is_anonymous);
+      if (isAnonymousSession) {
+        sessionHeading.textContent = 'Guest session';
+        sessionDescription.textContent =
+          'Your watchlist is saved to a guest account for this browser. Signing out or clearing site data can make it inaccessible.';
+        signOutButton.textContent = 'End guest session';
+      } else {
+        sessionHeading.textContent = 'You’re signed in';
+        sessionDescription.textContent = `Signed in as ${data.session.user.email}.`;
+        signOutButton.textContent = 'Sign out';
+      }
     }
   }).catch((error) => {
     console.error('Could not check auth session:', error);
@@ -261,12 +320,6 @@ if (exploreGrid) {
     genreSelect.value = genres.includes(selectedGenre) ? selectedGenre : '';
   };
 
-    const redirectToSignIn = () => {
-    const authUrl = new URL('auth.html', window.location.href);
-    authUrl.searchParams.set('returnTo', 'explore.html');
-    window.location.assign(authUrl);
-  };
-
   const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500';
 
   function getPosterUrl(title) {
@@ -308,44 +361,11 @@ if (exploreGrid) {
 
   const renderTitleCard = (title, isTMDBResult) => {
     const card = document.createElement('article');
-    card.className = 'title-card explore-card';
+    card.className = 'explore-card';
 
-    const main = document.createElement('div');
-    main.className = 'title-main';
-    main.append(createPoster(title));
-
-    const info = document.createElement('div');
-    info.className = 'title-info';
-
-    const heading = document.createElement('h3');
-    heading.textContent = title.title;
-    info.append(heading);
-
-    const runtime = title.runtime_minutes !== null && title.runtime_minutes !== undefined
-      ? `${title.runtime_minutes} min`
-      : null;
-    const metadata = [title.type, title.genre, title.release_year, runtime]
-      .filter((value) => value !== null && value !== undefined && value !== '');
-    if (metadata.length) {
-      const meta = document.createElement('p');
-      meta.className = 'title-meta';
-      meta.textContent = metadata.join(' · ');
-      info.append(meta);
-    }
-
-    if (title.description) {
-      const description = document.createElement('p');
-      description.className = 'explore-description';
-      description.textContent = title.description;
-      info.append(description);
-    }
-
-    if (title.rating !== null && title.rating !== undefined) {
-      const rating = document.createElement('p');
-      rating.className = 'title-meta title-meta--strong';
-      rating.textContent = `Rating: ${title.rating}`;
-      info.append(rating);
-    }
+    const posterFrame = document.createElement('div');
+    posterFrame.className = 'explore-poster';
+    posterFrame.append(createPoster(title));
 
     if (isTMDBResult) {
       const button = document.createElement('button');
@@ -353,41 +373,66 @@ if (exploreGrid) {
       button.type = 'button';
       const tmdbKey = `${title.media_type}:${title.id}`;
       const wasAdded = addedTMDBIds.has(tmdbKey);
-      button.textContent = wasAdded ? 'Added to watchlist' : 'Add to My Watchlist';
+      button.textContent = wasAdded ? 'In your list' : 'Add to list';
+      button.classList.toggle('is-added', wasAdded);
       button.disabled = wasAdded;
+      button.setAttribute(
+        'aria-label',
+        wasAdded ? `${title.title} is in your watchlist` : `Add ${title.title} to your watchlist`,
+      );
       button.addEventListener('click', async () => {
         button.disabled = true;
+        button.classList.add('is-loading');
         button.textContent = 'Adding...';
+        button.setAttribute('aria-label', `Adding ${title.title} to your watchlist`);
         setStatus('');
 
         try {
-          const { data: sessionData, error: sessionError } = await db.auth.getSession();
-          if (sessionError) {
-            throw new Error(`Could not check your sign-in: ${sessionError.message}`);
-          }
-          if (!sessionData.session) {
-            redirectToSignIn();
-            return;
-          }
-
-          const result = await addTMDBTitle(title.id, title.media_type);
+          const session = await getOrCreateSession();
+          const result = await addTMDBTitle(
+            title.id,
+            title.media_type,
+            session.access_token,
+          );
           addedTMDBIds.add(tmdbKey);
-          button.textContent = result.alreadyAdded ? 'Already in watchlist' : 'Added to watchlist';
+          button.classList.remove('is-loading');
+          button.classList.add('is-added');
+          button.textContent = result.alreadyAdded ? 'In your list' : 'Added to list';
+          button.setAttribute('aria-label', `${title.title} is in your watchlist`);
           setStatus(result.alreadyAdded
             ? `${title.title} is already in your watchlist.`
             : `${title.title} was added to your watchlist.`);
         } catch (error) {
           console.error('Could not add TMDB title:', error);
           button.disabled = false;
-          button.textContent = 'Add to My Watchlist';
+          button.classList.remove('is-loading');
+          button.textContent = 'Add to list';
+          button.setAttribute('aria-label', `Add ${title.title} to your watchlist`);
           setStatus(error.message, true);
         }
       });
-      info.append(button);
+      posterFrame.append(button);
     }
 
-    main.append(info);
-    card.append(main);
+    const info = document.createElement('div');
+    info.className = 'explore-info';
+
+    const heading = document.createElement('h3');
+    heading.textContent = title.title;
+    heading.title = title.title;
+    info.append(heading);
+
+    const typeLabel = title.type === 'series' ? 'Series' : 'Movie';
+    const metadata = [title.release_year, typeLabel, title.genre]
+      .filter((value) => value !== null && value !== undefined && value !== '');
+    if (metadata.length) {
+      const meta = document.createElement('p');
+      meta.className = 'explore-meta';
+      meta.textContent = metadata.join(' · ');
+      info.append(meta);
+    }
+
+    card.append(posterFrame, info);
     return card;
   };
 
@@ -407,7 +452,7 @@ if (exploreGrid) {
     resultCount.textContent = String(filteredTitles.length);
     showingCount.textContent = String(filteredTitles.length);
     exploreGrid.replaceChildren();
-    sectionTitle.textContent = isSearchResults ? 'TMDB search results' : 'Trending on TMDB';
+    sectionTitle.textContent = isSearchResults ? 'TMDB search results' : 'Discover something good';
 
     if (filteredTitles.length === 0) {
       if (isSearching || isLoading) {
@@ -631,12 +676,14 @@ if (watchlistPlan) {
       throw new Error(`Could not check your sign-in: ${sessionError.message}`);
     }
     if (!sessionData.session) {
-      setStatus('');
-      status.append('Sign in to view your personal watchlist. ');
+      status.textContent = 'Sign in to view your existing watchlist, or ';
       const signInLink = document.createElement('a');
       signInLink.href = 'auth.html?returnTo=watchlist.html';
       signInLink.textContent = 'Sign in';
-      status.append(signInLink);
+      const exploreLink = document.createElement('a');
+      exploreLink.href = 'explore.html';
+      exploreLink.textContent = 'browse Explore as a guest';
+      status.append(signInLink, ' or ', exploreLink, ' to start a guest watchlist.');
       status.hidden = false;
       return;
     }

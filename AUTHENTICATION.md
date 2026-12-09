@@ -9,12 +9,12 @@ Movie Hub is a browser-based movie and series catalog built as separate static H
 | Page | Current behavior |
 | --- | --- |
 | `index.html` | Dashboard layout and sample statistics/cards. It does not load user data. |
-| `explore.html` | Loads weekly trending movies and series from TMDB by default; a search query searches TMDB. Signed-in users can add TMDB results to their watchlist. |
-| `watchlist.html` | Loads the signed-in user's saved TMDB titles. Supports title search, movie/series filtering, and sorting. |
+| `explore.html` | Loads weekly trending movies and series from TMDB by default; a search query searches TMDB. Signed-in users and guest sessions can add TMDB results to a watchlist. |
+| `watchlist.html` | Loads the current user's saved TMDB titles. Supports title search, movie/series filtering, and sorting. |
 | `history.html` | Static layout with sample statistics; it is not connected to a user's viewing history. |
-| `auth.html` | Email/password sign-in, account creation, session display, and sign-out. |
+| `auth.html` | Optional email/password sign-in and account creation, plus session display and sign-out. |
 
-Navigation is regular browser navigation between HTML files. All pages are accessible while signed out; the personal Watchlist displays a sign-in prompt.
+Navigation is regular browser navigation between HTML files. All pages are accessible while signed out; the Watchlist offers sign-in for an existing list or a link to Explore to start a guest list.
 
 ## Project files
 
@@ -34,7 +34,10 @@ The Account page uses Supabase Auth:
 - Sign-in calls `signInWithPassword` with the submitted email and password.
 - Account creation calls `signUp` and sets the confirmation redirect to the current site's `auth.html`.
 - If sign-up returns a session, the user is sent to the requested in-app destination (or Dashboard). Otherwise, the page asks the user to check their email.
-- Sign-out calls `signOut`. The page checks `getSession` on load and displays the current user's email when signed in.
+- Sign-out calls `signOut`. The page checks `getSession` on load, identifies guest sessions separately, and warns before ending a guest session.
+- If an Explore visitor has no session, adding a title creates a Supabase anonymous session with `signInAnonymously`; the resulting access token is sent to the `tmdb` Edge Function.
+- Anonymous users still have a Supabase user ID and use the `authenticated` database role. Existing per-user RLS policies continue to restrict rows to that ID.
+- Guest watchlists are stored in Supabase but their session is held in that browser. Signing out or clearing site data can make the guest list inaccessible; guest-to-account linking is not implemented.
 - The `returnTo` parameter is restricted to known in-app pages on the same origin; other destinations fall back to Dashboard.
 - The Supabase JavaScript client manages the browser session. Passwords are handled by Supabase Auth and are not stored in Movie Hub's public tables.
 
@@ -46,11 +49,12 @@ The checked-in local config currently uses `http://127.0.0.1:3000` as its Site U
 
 For the environment you are using:
 
-1. Enable the Email provider in Supabase Auth.
-2. Set the Site URL to the exact origin used to serve the app, such as `http://127.0.0.1:3000`.
-3. Add the account redirect URL to the allowed redirect URLs, such as `http://127.0.0.1:3000/auth.html`. Use the matching HTTPS URL for deployment.
-4. Choose whether email confirmation is required. When enabled, users must confirm before signing in; configure working email delivery for the hosted project.
-5. Use the same hostname and port in the browser as in the Site URL and redirect settings. `localhost` and `127.0.0.1` are different origins.
+1. Enable the Email provider in Supabase Auth if email/password accounts should remain available.
+2. Enable anonymous sign-ins in Supabase Auth. The local `supabase/config.jsonc` enables `enable_anonymous_sign_ins`; enable the equivalent setting separately in the hosted project's Auth settings.
+3. Set the Site URL to the exact origin used to serve the app, such as `http://127.0.0.1:3000`.
+4. Add the account redirect URL to the allowed redirect URLs, such as `http://127.0.0.1:3000/auth.html`. Use the matching HTTPS URL for deployment.
+5. Choose whether email confirmation is required. When enabled, users must confirm before signing in; configure working email delivery for the hosted project.
+6. Use the same hostname and port in the browser as in the Site URL and redirect settings. `localhost` and `127.0.0.1` are different origins.
 
 The local `additional_redirect_urls` entry currently lists `https://127.0.0.1:3000`, while the Site URL is HTTP and the app requests a redirect to `/auth.html`. Ensure the actual account-page redirect URL is allowed in the Supabase environment being tested.
 
@@ -72,7 +76,7 @@ The schema creates tables but does not seed catalog titles. Explore gets its def
 RLS is enabled on all four tables:
 
 - Catalog titles and episodes can be read by anonymous and authenticated users.
-- `user_library` and `user_tmdb_titles` allow authenticated users to select, insert, update, and delete rows only when `user_id` matches `auth.uid()`.
+- `user_library` and `user_tmdb_titles` allow authenticated users—including Supabase anonymous users—to select, insert, update, and delete rows only when `user_id` matches `auth.uid()`.
 - There are no browser policies to create or edit shared catalog titles or episodes.
 - Update triggers maintain `updated_at` on the two personal tables.
 
@@ -93,7 +97,7 @@ TMDB requests go through the Edge Function named `tmdb`:
 - Trending sends `{ action: "trending" }` and returns this week's trending movies and TV series with normalized metadata.
 - Search sends `{ action: "search", query }` and returns matching movie and TV results.
 - Add sends `{ action: "add", tmdbId, mediaType }`, fetches the title details server-side, and inserts the title into the caller's `user_tmdb_titles` rows with `plan_to_watch` status.
-- Search accepts the public/publishable client; adding requires an authenticated user. The function uses the caller's Supabase context, and RLS still limits database access to that user.
+- Search accepts the public/publishable client; adding requires a user session. Explore creates an anonymous session when needed, and the function uses the caller's Supabase context while RLS limits database access to that user.
 - The function rejects unsupported methods/actions and invalid inputs, and returns explicit errors when TMDB or database operations fail.
 - `window.searchTMDB(query)` is available for browser-console testing.
 
@@ -101,7 +105,7 @@ TMDB requests go through the Edge Function named `tmdb`:
 
 Set the TMDB v3 API key as an Edge Function secret named `TMDB_API_KEY`. Do not put this secret in HTML, `script/script.js`, or any other browser-delivered file. Deploy the `tmdb` function after setting the secret; editing the local function source does not update the hosted deployment.
 
-`supabase/config.jsonc` enables the function and sets platform `verify_jwt` to `false`; the function wrapper handles publishable-key versus user authentication, and explicitly requires a user for the add action. Keep that application-level check and the table's RLS policies in place.
+`supabase/config.jsonc` enables the function and sets platform `verify_jwt` to `false`; the function wrapper handles user versus publishable-key authentication, with `user` listed first so a valid user JWT takes precedence when both credentials are present. The add action still explicitly requires a user. Keep that application-level check and the table's RLS policies in place.
 
 For local development, configure `TMDB_API_KEY` through Supabase's local function secrets mechanism, then start the local Supabase stack and serve the frontend over HTTP. Do not commit local secrets.
 

@@ -85,7 +85,7 @@ function getPosterUrl(value: unknown): string | null {
 }
 
 export default {
-  fetch: withSupabase({ auth: ["publishable", "user"] }, async (req, ctx) => {
+  fetch: withSupabase({ auth: ["user", "publishable"] }, async (req, ctx) => {
     if (req.method !== "POST") {
       return Response.json({ error: "Use POST to search TMDB." }, { status: 405 });
     }
