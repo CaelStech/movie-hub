@@ -1877,3 +1877,349 @@ li.seg--done .dot {
   gap: 16px;
   align-content: start;
 }
+
+.title-preview-trigger {
+  display: block;
+  flex: 0 0 auto;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+}
+
+.title-preview-trigger .poster {
+  display: block;
+}
+
+.watchlist-preview-trigger .poster {
+  width: 78px;
+  height: 112px;
+  border-radius: 8px;
+}
+
+.history-preview-trigger .poster {
+  width: 78px;
+  height: 112px;
+  border-radius: 10px;
+}
+
+.title-preview-heading-trigger {
+  display: block;
+  max-width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.title-preview-heading-trigger:hover {
+  color: #f0a0a8;
+}
+
+.explore-info .title-preview-heading-trigger {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.row-title.title-preview-heading-trigger {
+  margin-bottom: 8px;
+  font-size: 19px;
+}
+
+.title-preview-dialog {
+  position: fixed;
+  width: min(900px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  padding: 0;
+  border: 1px solid #49434b;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .6);
+}
+
+.title-preview-dialog::backdrop {
+  background: rgba(8, 7, 9, .78);
+  backdrop-filter: blur(4px);
+}
+
+.title-preview-backdrop {
+  height: 270px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #33262c, #19171b);
+}
+
+.title-preview-backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: .58;
+}
+
+.title-preview-close {
+  position: absolute;
+  z-index: 1;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 50%;
+  background: rgba(15, 14, 17, .78);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.title-preview-content {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 26px;
+  margin-top: -84px;
+  padding: 0 32px 32px;
+}
+
+.title-preview-poster {
+  width: 170px;
+  height: 255px;
+  flex: 0 0 auto;
+  border: 4px solid var(--surface);
+  border-radius: 12px;
+  object-fit: cover;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .35);
+}
+
+.title-preview-details {
+  min-width: 0;
+  padding-top: 104px;
+}
+
+.title-preview-details h2 {
+  margin-bottom: 8px;
+  font-size: clamp(24px, 4vw, 34px);
+  line-height: 1.15;
+}
+
+.title-preview-meta,
+.title-preview-overview {
+  color: #c3bbc2;
+  line-height: 1.6;
+}
+
+.title-preview-meta {
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+
+.title-preview-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+
+.title-preview-genre {
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  color: #e1d7de;
+  font-size: 12px;
+}
+
+.title-preview-overview {
+  margin-bottom: 18px;
+  font-size: 14px;
+}
+
+.title-preview-message {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.title-preview-message.is-error,
+.title-preview-action-message.is-error {
+  color: #ff9ca6;
+}
+
+.title-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.title-preview-add {
+  justify-content: center;
+  min-height: 42px;
+  padding: 10px 16px;
+}
+
+.title-preview-add:disabled {
+  cursor: default;
+  opacity: .7;
+}
+
+.title-preview-status,
+.title-preview-status-label {
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #242126;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.title-preview-status-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.title-preview-watchlist-link {
+  color: #f0a0a8;
+  font-size: 13px;
+  text-decoration: underline;
+}
+
+.title-preview-action-message {
+  margin-top: 10px;
+  color: var(--done);
+  font-size: 13px;
+}
+
+.tmdb-watchlist-panel {
+  margin: 0 0 28px;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.tmdb-watchlist-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.tmdb-watchlist-heading h2 {
+  margin-bottom: 4px;
+  font-size: 19px;
+}
+
+.tmdb-watchlist-heading p,
+.tmdb-watchlist-info p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.tmdb-account-label {
+  color: var(--done);
+  font-size: 12px;
+}
+
+.tmdb-watchlist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  gap: 16px;
+}
+
+.tmdb-watchlist-card {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #242126;
+}
+
+.tmdb-watchlist-preview-trigger {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 0;
+}
+
+.tmdb-watchlist-preview-trigger .poster {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.tmdb-watchlist-info {
+  padding: 10px;
+}
+
+.tmdb-watchlist-info .title-preview-heading-trigger {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-bottom: 5px;
+  font-size: 13px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tmdb-watchlist-info p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tmdb-connection-panel .account-actions {
+  justify-content: flex-start;
+  margin-top: 14px;
+}
+
+.tmdb-connection-panel .account-actions button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+@media (max-width: 640px) {
+  .title-preview-dialog {
+    width: calc(100vw - 20px);
+    max-height: calc(100vh - 20px);
+    border-radius: 14px;
+  }
+
+  .title-preview-backdrop {
+    height: 190px;
+  }
+
+  .title-preview-content {
+    display: block;
+    margin-top: -64px;
+    padding: 0 20px 24px;
+  }
+
+  .title-preview-poster {
+    width: 105px;
+    height: 158px;
+    margin-bottom: 12px;
+  }
+
+  .title-preview-details {
+    padding-top: 0;
+  }
+
+  .tmdb-watchlist-panel {
+    padding: 16px;
+  }
+
+  .tmdb-watchlist-grid {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 10px;
+  }
+}

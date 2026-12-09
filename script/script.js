@@ -164,6 +164,270 @@ async function addTMDBTitle(tmdbId, mediaType, accessToken) {
   return data;
 }
 
+async function invokeTMDBAction(body, accessToken) {
+  const options = {
+    body,
+    ...(typeof accessToken === 'string' && accessToken
+      ? { headers: { Authorization: `Bearer ${accessToken}` } }
+      : {}),
+  };
+  const { data, error } = await db.functions.invoke('tmdb', options);
+  if (error) {
+    throw new Error(await getFunctionErrorMessage(error));
+  }
+  if (!data || typeof data !== 'object') {
+    throw new Error('The TMDB function returned an unexpected response.');
+  }
+  return data;
+}
+
+function getTMDBMediaType(title) {
+  if (title.media_type === 'movie' || title.media_type === 'tv') {
+    return title.media_type;
+  }
+  if (title.type === 'movie') {
+    return 'movie';
+  }
+  if (title.type === 'series') {
+    return 'tv';
+  }
+  return null;
+}
+
+function createTitlePreviewTrigger(title, onClick, className = '') {
+  const button = document.createElement('button');
+  button.className = `title-preview-trigger ${className}`.trim();
+  button.type = 'button';
+  button.setAttribute('aria-label', `View details for ${title.title}`);
+  button.append(createPoster(title));
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function openTitlePreview(title, options = {}) {
+  const tmdbId = title.id || title.tmdb_id;
+  const mediaType = getTMDBMediaType(title);
+  if (!Number.isSafeInteger(tmdbId) || !mediaType) {
+    return;
+  }
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'title-preview-dialog';
+  dialog.setAttribute('aria-labelledby', 'title-preview-heading');
+
+  const closeButton = document.createElement('button');
+  closeButton.className = 'title-preview-close';
+  closeButton.type = 'button';
+  closeButton.setAttribute('aria-label', 'Close title details');
+  closeButton.textContent = '×';
+  closeButton.addEventListener('click', () => dialog.close());
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'title-preview-backdrop';
+  const backdropImage = document.createElement('img');
+  backdropImage.alt = '';
+  backdropImage.hidden = true;
+  backdrop.append(backdropImage);
+
+  const content = document.createElement('div');
+  content.className = 'title-preview-content';
+  const poster = createPoster(title);
+  poster.classList.add('title-preview-poster');
+  content.append(poster);
+
+  const details = document.createElement('div');
+  details.className = 'title-preview-details';
+  const heading = document.createElement('h2');
+  heading.id = 'title-preview-heading';
+  heading.textContent = title.title;
+  const metadata = document.createElement('p');
+  metadata.className = 'title-preview-meta';
+  const genres = document.createElement('div');
+  genres.className = 'title-preview-genres';
+  const overview = document.createElement('p');
+  overview.className = 'title-preview-overview';
+  const loadingMessage = document.createElement('p');
+  loadingMessage.className = 'title-preview-message';
+  loadingMessage.setAttribute('role', 'status');
+  loadingMessage.setAttribute('aria-live', 'polite');
+  loadingMessage.textContent = 'Loading title details...';
+
+  const actionArea = document.createElement('div');
+  actionArea.className = 'title-preview-actions';
+  const actionMessage = document.createElement('p');
+  actionMessage.className = 'title-preview-action-message';
+  actionMessage.setAttribute('role', 'status');
+  actionMessage.setAttribute('aria-live', 'polite');
+  actionMessage.hidden = true;
+
+  const renderDetails = (item) => {
+    heading.textContent = item.title || title.title;
+    const typeLabel = item.type === 'series' || mediaType === 'tv' ? 'Series' : 'Movie';
+    const runtime = item.runtime_minutes === null || item.runtime_minutes === undefined
+      ? ''
+      : typeLabel === 'Series'
+        ? `${item.runtime_minutes} min/episode`
+        : `${Math.floor(item.runtime_minutes / 60)}h ${item.runtime_minutes % 60}m`;
+    const seasons = typeLabel === 'Series' && Number.isInteger(item.number_of_seasons)
+      ? `${item.number_of_seasons} ${item.number_of_seasons === 1 ? 'season' : 'seasons'}`
+      : '';
+    const tmdbRating = typeof item.rating === 'number' ? `TMDB ${item.rating.toFixed(1)}/10` : '';
+    metadata.textContent = [
+      typeLabel,
+      item.release_year,
+      seasons,
+      runtime,
+      tmdbRating,
+    ].filter(Boolean).join(' · ');
+    const genreNames = typeof item.genre === 'string'
+      ? item.genre.split(',').map((genre) => genre.trim()).filter(Boolean)
+      : [];
+    genres.replaceChildren(...genreNames.map((genre) => {
+      const tag = document.createElement('span');
+      tag.className = 'title-preview-genre';
+      tag.textContent = genre;
+      return tag;
+    }));
+    overview.textContent = item.description || 'No synopsis is available for this title.';
+    const backdropUrl = item.backdrop_url || item.backdrop_path;
+    if (typeof backdropUrl === 'string' && backdropUrl) {
+      backdropImage.src = /^https?:\/\//i.test(backdropUrl)
+        ? backdropUrl
+        : `https://image.tmdb.org/t/p/w1280/${backdropUrl.replace(/^\/+/, '')}`;
+      backdropImage.hidden = false;
+    }
+
+    const posterUrl = getPosterUrl(item);
+    if (posterUrl) {
+      const detailPoster = document.createElement('img');
+      detailPoster.className = 'poster title-preview-poster';
+      detailPoster.src = posterUrl;
+      detailPoster.alt = `Poster for ${item.title || title.title}`;
+      poster.replaceWith(detailPoster);
+    }
+  };
+
+  const updateActionMessage = (message, isError = false) => {
+    actionMessage.textContent = message;
+    actionMessage.classList.toggle('is-error', isError);
+    actionMessage.hidden = !message;
+  };
+
+  if (typeof options.onAdd === 'function') {
+    const addButton = document.createElement('button');
+    addButton.className = 'btn-primary title-preview-add';
+    addButton.type = 'button';
+    const alreadyAdded = Boolean(options.alreadyAdded);
+    addButton.textContent = alreadyAdded ? 'In your Watchlist' : 'Add to Watchlist';
+    addButton.disabled = alreadyAdded;
+    addButton.addEventListener('click', async () => {
+      addButton.disabled = true;
+      addButton.textContent = 'Adding...';
+      updateActionMessage('');
+      try {
+        const result = await options.onAdd();
+        addButton.textContent = result.alreadyAdded ? 'In your Watchlist' : 'Added to Watchlist';
+        updateActionMessage(result.alreadyAdded
+          ? 'This title is already in your Movie Hub Watchlist.'
+          : 'Title added to your Movie Hub Watchlist.');
+      } catch (error) {
+        addButton.disabled = false;
+        addButton.textContent = 'Add to Watchlist';
+        updateActionMessage(error.message, true);
+      }
+    });
+    actionArea.append(addButton);
+  } else if (typeof options.onStatusChange === 'function') {
+    const statusSelect = document.createElement('select');
+    statusSelect.className = 'title-preview-status';
+    statusSelect.setAttribute('aria-label', `Change Movie Hub status for ${title.title}`);
+    [
+      ['plan_to_watch', 'Plan to Watch'],
+      ['watching', 'Currently Watching'],
+      ['completed', 'Completed'],
+    ].forEach(([value, label]) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      statusSelect.append(option);
+    });
+    statusSelect.value = options.status;
+    statusSelect.addEventListener('change', async () => {
+      const previousStatus = title.status;
+      statusSelect.disabled = true;
+      updateActionMessage('');
+      try {
+        const updated = await options.onStatusChange(statusSelect.value);
+        if (!updated) {
+          throw new Error('Could not update the Movie Hub status.');
+        }
+        title.status = statusSelect.value;
+        updateActionMessage(`Status updated to ${statusSelect.options[statusSelect.selectedIndex].text}.`);
+      } catch (error) {
+        statusSelect.value = previousStatus;
+        updateActionMessage(error.message, true);
+      } finally {
+        statusSelect.disabled = false;
+      }
+    });
+    actionArea.append(statusSelect);
+  } else if (options.status) {
+    const statusLabel = document.createElement('span');
+    statusLabel.className = 'title-preview-status-label';
+    statusLabel.textContent = `In your Watchlist · ${options.statusLabel || options.status}`;
+    actionArea.append(statusLabel);
+  }
+  if (options.watchlistHref) {
+    const watchlistLink = document.createElement('a');
+    watchlistLink.className = 'title-preview-watchlist-link';
+    watchlistLink.href = options.watchlistHref;
+    watchlistLink.textContent = 'Open in My Watchlist';
+    actionArea.append(watchlistLink);
+  }
+
+  details.append(heading, metadata, genres, overview, loadingMessage, actionArea, actionMessage);
+  content.append(details);
+  dialog.append(backdrop, closeButton, content);
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) {
+      dialog.close();
+    }
+  });
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    dialog.close();
+  });
+  const closeOnEscape = (event) => {
+    if (event.key === 'Escape' && dialog.open) {
+      event.preventDefault();
+      dialog.close();
+    }
+  };
+  document.addEventListener('keydown', closeOnEscape);
+  dialog.addEventListener('close', () => {
+    document.removeEventListener('keydown', closeOnEscape);
+    dialog.remove();
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+
+  invokeTMDBAction({ action: 'details', tmdbId, mediaType }).then((data) => {
+    if (!dialog.open) {
+      return;
+    }
+    renderDetails(data);
+    loadingMessage.hidden = true;
+  }).catch((error) => {
+    if (!dialog.open) {
+      return;
+    }
+    console.error('Could not load TMDB title details:', error);
+    renderDetails(title);
+    loadingMessage.textContent = error.message;
+    loadingMessage.classList.add('is-error');
+  });
+}
+
 window.searchTMDB = searchTMDB;
 
 const authPage = document.querySelector('#auth-page');
@@ -189,8 +453,22 @@ if (authPage) {
   const passwordForm = document.querySelector('#password-form');
   const completedTitleCount = document.querySelector('#completed-title-count');
   const accountStatMessage = document.querySelector('#account-stat-message');
+  const tmdbConnectionStatus = document.querySelector('#tmdb-connection-status');
+  const tmdbConnectButton = document.querySelector('#tmdb-connect-button');
+  const tmdbDisconnectButton = document.querySelector('#tmdb-disconnect-button');
   let isAnonymousSession = false;
   let sessionUser = null;
+  const callbackUrl = new URL(window.location.href);
+  const callbackParams = callbackUrl.searchParams;
+  const isTMDBCallback = callbackParams.get('tmdb_connect') === 'complete';
+  const tmdbRequestToken = callbackParams.get('request_token');
+  const tmdbApproved = callbackParams.get('approved') === 'true';
+  if (isTMDBCallback) {
+    callbackParams.delete('tmdb_connect');
+    callbackParams.delete('request_token');
+    callbackParams.delete('approved');
+    window.history.replaceState({}, document.title, callbackUrl);
+  }
   const returnTargets = new Set(['index.html', 'watchlist.html', 'history.html', 'explore.html']);
   const requestedTarget = new URLSearchParams(window.location.search).get('returnTo');
   const targetUrl = new URL(requestedTarget || 'index.html', window.location.href);
@@ -204,6 +482,116 @@ if (authPage) {
     authMessage.textContent = message;
     authMessage.classList.toggle('auth-message--error', isError);
     authMessage.hidden = false;
+  };
+
+  const updateTMDBConnectionStatus = (connected, username = null) => {
+    tmdbConnectButton.hidden = connected;
+    tmdbDisconnectButton.hidden = !connected;
+    tmdbConnectionStatus.textContent = connected
+      ? `Connected${username ? ` as ${username}` : ''}. Your TMDB session is stored securely.`
+      : 'No TMDB account is connected.';
+  };
+
+  const loadTMDBConnectionStatus = async (session) => {
+    tmdbConnectionStatus.textContent = 'Checking TMDB connection...';
+    const data = await invokeTMDBAction(
+      { action: 'tmdb_connection_status' },
+      session.access_token,
+    );
+    updateTMDBConnectionStatus(Boolean(data.connected), data.username || null);
+  };
+
+  tmdbConnectButton.addEventListener('click', async () => {
+    tmdbConnectButton.disabled = true;
+    tmdbConnectionStatus.textContent = 'Starting TMDB authorization...';
+    try {
+      const { data, error } = await db.auth.getSession();
+      if (error) {
+        throw error;
+      }
+      if (!data.session) {
+        throw new Error('Sign in to Movie Hub before connecting TMDB.');
+      }
+      const redirectTo = new URL('auth.html?tmdb_connect=complete', window.location.href).toString();
+      const result = await invokeTMDBAction(
+        { action: 'tmdb_connect_start', redirectTo },
+        data.session.access_token,
+      );
+      if (typeof result.authorizationUrl !== 'string') {
+        throw new Error('TMDB did not provide an authorization page.');
+      }
+      window.location.assign(result.authorizationUrl);
+    } catch (error) {
+      console.error('Could not start TMDB account connection:', error);
+      tmdbConnectionStatus.textContent = error.message;
+      showMessage(error.message, true);
+      tmdbConnectButton.disabled = false;
+    }
+  });
+
+  tmdbDisconnectButton.addEventListener('click', async () => {
+    tmdbDisconnectButton.disabled = true;
+    try {
+      const { data, error } = await db.auth.getSession();
+      if (error) {
+        throw error;
+      }
+      if (!data.session) {
+        throw new Error('Your Movie Hub session is unavailable. Sign in again.');
+      }
+      const result = await invokeTMDBAction(
+        { action: 'tmdb_disconnect' },
+        data.session.access_token,
+      );
+      updateTMDBConnectionStatus(false);
+      if (result.warning) {
+        showMessage(result.warning, true);
+      } else {
+        showMessage('Your TMDB account has been disconnected.');
+      }
+    } catch (error) {
+      console.error('Could not disconnect TMDB account:', error);
+      showMessage(error.message, true);
+    } finally {
+      tmdbDisconnectButton.disabled = false;
+    }
+  });
+
+  const completeTMDBConnection = async (session) => {
+    if (!isTMDBCallback) {
+      return false;
+    }
+    if (!session) {
+      showMessage('Sign in to Movie Hub, then reconnect your TMDB account.', true);
+      return true;
+    }
+    if (!tmdbApproved) {
+      updateTMDBConnectionStatus(false);
+      showMessage('TMDB account connection was canceled.');
+      return true;
+    }
+    if (!tmdbRequestToken) {
+      showMessage('TMDB did not return an authorization token. Please try again.', true);
+      return true;
+    }
+
+    tmdbConnectionStatus.textContent = 'Finishing TMDB connection...';
+    tmdbConnectButton.disabled = true;
+    try {
+      const result = await invokeTMDBAction(
+        { action: 'tmdb_connect_complete', requestToken: tmdbRequestToken },
+        session.access_token,
+      );
+      updateTMDBConnectionStatus(Boolean(result.connected), result.username || null);
+      showMessage('Your TMDB account is connected.');
+    } catch (error) {
+      console.error('Could not finish TMDB account connection:', error);
+      tmdbConnectionStatus.textContent = error.message;
+      showMessage(error.message, true);
+    } finally {
+      tmdbConnectButton.disabled = false;
+    }
+    return true;
   };
 
   const loadCompletedTitleCount = async (userId) => {
@@ -435,7 +823,18 @@ if (authPage) {
         sessionDescription.textContent = 'Sign out of Movie Hub on this device.';
         signOutButton.textContent = 'Sign out';
       }
-      await loadCompletedTitleCount(sessionUser.id);
+      await Promise.all([
+        loadCompletedTitleCount(sessionUser.id),
+        completeTMDBConnection(data.session),
+      ]);
+      try {
+        await loadTMDBConnectionStatus(data.session);
+      } catch (connectionError) {
+        console.error('Could not load TMDB connection status:', connectionError);
+        tmdbConnectionStatus.textContent = connectionError.message;
+      }
+    } else if (isTMDBCallback) {
+      await completeTMDBConnection(null);
     }
   }).catch((error) => {
     console.error('Could not check auth session:', error);
@@ -511,60 +910,80 @@ if (exploreGrid) {
 
     const posterFrame = document.createElement('div');
     posterFrame.className = 'explore-poster';
-    posterFrame.append(createPoster(title));
+    const previewTrigger = createTitlePreviewTrigger(title, () => openTitlePreview(title, {
+      alreadyAdded: addedTMDBIds.has(`${title.media_type}:${title.id}`),
+      onAdd: isTMDBResult ? () => addTitleToList(addButton, true) : undefined,
+    }));
+    posterFrame.append(previewTrigger);
 
+    let addButton;
     if (isTMDBResult) {
-      const button = document.createElement('button');
-      button.className = 'tmdb-add-button';
-      button.type = 'button';
+      addButton = document.createElement('button');
+      addButton.className = 'tmdb-add-button';
+      addButton.type = 'button';
       const tmdbKey = `${title.media_type}:${title.id}`;
       const wasAdded = addedTMDBIds.has(tmdbKey);
-      button.textContent = wasAdded ? 'In your list' : 'Add to list';
-      button.classList.toggle('is-added', wasAdded);
-      button.disabled = wasAdded;
-      button.setAttribute(
+      addButton.textContent = wasAdded ? 'In your list' : 'Add to list';
+      addButton.classList.toggle('is-added', wasAdded);
+      addButton.disabled = wasAdded;
+      addButton.setAttribute(
         'aria-label',
         wasAdded ? `${title.title} is in your watchlist` : `Add ${title.title} to your watchlist`,
       );
-      button.addEventListener('click', async () => {
-        button.disabled = true;
-        button.classList.add('is-loading');
-        button.textContent = 'Adding...';
-        button.setAttribute('aria-label', `Adding ${title.title} to your watchlist`);
-        setStatus('');
-
-        try {
-          const session = await getOrCreateSession();
-          const result = await addTMDBTitle(
-            title.id,
-            title.media_type,
-            session.access_token,
-          );
-          addedTMDBIds.add(tmdbKey);
-          button.classList.remove('is-loading');
-          button.classList.add('is-added');
-          button.textContent = result.alreadyAdded ? 'In your list' : 'Added to list';
-          button.setAttribute('aria-label', `${title.title} is in your watchlist`);
-          setStatus(result.alreadyAdded
-            ? `${title.title} is already in your watchlist.`
-            : `${title.title} was added to your watchlist.`);
-        } catch (error) {
-          console.error('Could not add TMDB title:', error);
-          button.disabled = false;
-          button.classList.remove('is-loading');
-          button.textContent = 'Add to list';
-          button.setAttribute('aria-label', `Add ${title.title} to your watchlist`);
-          setStatus(error.message, true);
-        }
-      });
-      posterFrame.append(button);
+      addButton.addEventListener('click', () => addTitleToList(addButton));
+      posterFrame.append(addButton);
     }
+
+    const addTitleToList = async (button, throwOnError = false) => {
+      button.disabled = true;
+      button.classList.add('is-loading');
+      button.textContent = 'Adding...';
+      button.setAttribute('aria-label', `Adding ${title.title} to your watchlist`);
+      setStatus('');
+
+      try {
+        const session = await getOrCreateSession();
+        const result = await addTMDBTitle(
+          title.id,
+          title.media_type,
+          session.access_token,
+        );
+        addedTMDBIds.add(`${title.media_type}:${title.id}`);
+        button.classList.remove('is-loading');
+        button.classList.add('is-added');
+        button.textContent = result.alreadyAdded ? 'In your list' : 'Added to list';
+        button.setAttribute('aria-label', `${title.title} is in your watchlist`);
+        setStatus(result.alreadyAdded
+          ? `${title.title} is already in your watchlist.`
+          : `${title.title} was added to your watchlist.`);
+        return result;
+      } catch (error) {
+        console.error('Could not add TMDB title:', error);
+        button.disabled = false;
+        button.classList.remove('is-loading');
+        button.textContent = 'Add to list';
+        button.setAttribute('aria-label', `Add ${title.title} to your watchlist`);
+        setStatus(error.message, true);
+        if (throwOnError) {
+          throw error;
+        }
+        return null;
+      }
+    };
 
     const info = document.createElement('div');
     info.className = 'explore-info';
 
     const heading = document.createElement('h3');
-    heading.textContent = title.title;
+    const headingButton = document.createElement('button');
+    headingButton.className = 'title-preview-heading-trigger';
+    headingButton.type = 'button';
+    headingButton.textContent = title.title;
+    headingButton.addEventListener('click', () => openTitlePreview(title, {
+      alreadyAdded: addedTMDBIds.has(`${title.media_type}:${title.id}`),
+      onAdd: isTMDBResult ? () => addTitleToList(addButton, true) : undefined,
+    }));
+    heading.append(headingButton);
     heading.title = title.title;
     info.append(heading);
 
@@ -785,6 +1204,10 @@ const watchlistPlan = document.querySelector('#list-plan');
 
 if (watchlistPlan) {
   const status = document.querySelector('#watchlist-status');
+  const tmdbStatus = document.querySelector('#tmdb-watchlist-status');
+  const tmdbGrid = document.querySelector('#tmdb-watchlist-grid');
+  const tmdbAccount = document.querySelector('#tmdb-watchlist-account');
+  const tmdbLoadMore = document.querySelector('#tmdb-watchlist-more');
   const searchInput = document.querySelector('#search');
   const typeSelect = document.querySelector('#type-filter');
   const sortSelect = document.querySelector('#sort');
@@ -793,6 +1216,11 @@ if (watchlistPlan) {
   const planShown = document.querySelector('#shown-plan');
   const planTotal = document.querySelector('#total-plan');
   let savedTitles = [];
+  let currentSession = null;
+  let tmdbTitles = [];
+  let tmdbPage = 0;
+  let tmdbTotalPages = 1;
+  let isLoadingTMDBPage = false;
 
   const STATUS_LABELS = {
     plan_to_watch: 'Plan to Watch',
@@ -844,13 +1272,126 @@ if (watchlistPlan) {
     status.hidden = !message;
   };
 
-  const changeStatus = async (title, newStatus, select) => {
-    const previous = columnKey(title);
-    if (newStatus === previous) {
+  const setTMDBWatchlistStatus = (message, isError = false) => {
+    tmdbStatus.textContent = message;
+    tmdbStatus.className = isError ? 'explore-status explore-status--error' : 'explore-status';
+    tmdbStatus.setAttribute('role', isError ? 'alert' : 'status');
+    tmdbStatus.hidden = !message;
+  };
+
+  const renderTMDBWatchlist = () => {
+    tmdbGrid.replaceChildren();
+    tmdbTitles.forEach((title) => {
+      const card = document.createElement('article');
+      card.className = 'tmdb-watchlist-card';
+      const poster = createTitlePreviewTrigger(
+        title,
+        () => openTitlePreview(title),
+        'tmdb-watchlist-preview-trigger',
+      );
+      const info = document.createElement('div');
+      info.className = 'tmdb-watchlist-info';
+      const heading = document.createElement('button');
+      heading.className = 'title-preview-heading-trigger';
+      heading.type = 'button';
+      heading.textContent = title.title;
+      heading.addEventListener('click', () => openTitlePreview(title));
+      const metadata = document.createElement('p');
+      metadata.textContent = [
+        title.type === 'series' ? 'Series' : 'Movie',
+        title.release_year,
+        title.genre,
+      ].filter(Boolean).join(' · ');
+      info.append(heading, metadata);
+      card.append(poster, info);
+      tmdbGrid.append(card);
+    });
+    tmdbLoadMore.hidden = tmdbPage >= tmdbTotalPages;
+    tmdbLoadMore.disabled = isLoadingTMDBPage;
+    tmdbLoadMore.textContent = isLoadingTMDBPage ? 'Loading...' : 'Load more from TMDB';
+  };
+
+  const loadTMDBWatchlistPage = async (page, append = false) => {
+    if (!currentSession || isLoadingTMDBPage) {
+      return;
+    }
+    isLoadingTMDBPage = true;
+    renderTMDBWatchlist();
+    setTMDBWatchlistStatus(page === 1 ? 'Loading your TMDB Watchlist...' : 'Loading more TMDB titles...');
+    try {
+      const result = await invokeTMDBAction(
+        { action: 'tmdb_watchlist', page },
+        currentSession.access_token,
+      );
+      if (
+        !Array.isArray(result.results) ||
+        !Number.isSafeInteger(result.totalPages) ||
+        result.totalPages < 1
+      ) {
+        throw new Error('TMDB returned an unexpected watchlist response.');
+      }
+      tmdbTitles = append ? [...tmdbTitles, ...result.results] : result.results;
+      tmdbPage = page;
+      tmdbTotalPages = result.totalPages;
+      setTMDBWatchlistStatus(tmdbTitles.length ? '' : 'Your TMDB Watchlist is empty.');
+    } catch (error) {
+      console.error('Could not load TMDB Watchlist:', error);
+      setTMDBWatchlistStatus(error.message, true);
+    } finally {
+      isLoadingTMDBPage = false;
+      renderTMDBWatchlist();
+    }
+  };
+
+  const loadTMDBWatchlist = async () => {
+    if (!currentSession) {
+      const signInLink = document.createElement('a');
+      signInLink.href = 'auth.html?returnTo=watchlist.html';
+      signInLink.textContent = 'Sign in';
+      tmdbStatus.replaceChildren('Sign in to connect a TMDB account. ', signInLink);
+      tmdbStatus.hidden = false;
+      tmdbLoadMore.hidden = true;
       return;
     }
 
-    select.disabled = true;
+    try {
+      const connection = await invokeTMDBAction(
+        { action: 'tmdb_connection_status' },
+        currentSession.access_token,
+      );
+      if (!connection.connected) {
+        const accountLink = document.createElement('a');
+        accountLink.href = 'auth.html';
+        accountLink.textContent = 'Connect your TMDB account in Account settings';
+        setTMDBWatchlistStatus('');
+        tmdbStatus.append(accountLink, ' to view its Watchlist here.');
+        tmdbStatus.hidden = false;
+        tmdbLoadMore.hidden = true;
+        return;
+      }
+      tmdbAccount.textContent = connection.username ? `Connected as ${connection.username}` : 'Connected';
+      await loadTMDBWatchlistPage(1);
+    } catch (error) {
+      console.error('Could not check TMDB connection:', error);
+      setTMDBWatchlistStatus(error.message, true);
+    }
+  };
+
+  tmdbLoadMore.addEventListener('click', () => {
+    if (tmdbPage < tmdbTotalPages) {
+      loadTMDBWatchlistPage(tmdbPage + 1, true);
+    }
+  });
+
+  const changeStatus = async (title, newStatus, select = null) => {
+    const previous = columnKey(title);
+    if (newStatus === previous) {
+      return true;
+    }
+
+    if (select) {
+      select.disabled = true;
+    }
     const { error } = await db
       .from('user_tmdb_titles')
       .update({ status: newStatus })
@@ -858,14 +1399,17 @@ if (watchlistPlan) {
 
     if (error) {
       console.error('Could not change status:', error);
-      select.value = previous;
-      select.disabled = false;
+      if (select) {
+        select.value = previous;
+        select.disabled = false;
+      }
       setStatus(`Could not change status: ${error.message}`, true);
-      return;
+      return false;
     }
 
     title.status = newStatus;
     renderWatchlist();
+    return true;
   };
 
   const createCard = (title) => {
@@ -874,13 +1418,28 @@ if (watchlistPlan) {
 
     const main = document.createElement('div');
     main.className = 'title-main';
-    main.append(createPoster(title));
+    main.append(createTitlePreviewTrigger(
+      title,
+      () => openTitlePreview(title, {
+        status: title.status,
+        statusLabel: STATUS_LABELS[columnKey(title)],
+        onStatusChange: (newStatus) => changeStatus(title, newStatus),
+      }),
+      'watchlist-preview-trigger',
+    ));
 
     const info = document.createElement('div');
     info.className = 'title-info';
-    const heading = document.createElement('h3');
-    heading.textContent = title.title;
-    info.append(heading);
+    const headingButton = document.createElement('button');
+    headingButton.className = 'title-preview-heading-trigger';
+    headingButton.type = 'button';
+    headingButton.textContent = title.title;
+    headingButton.addEventListener('click', () => openTitlePreview(title, {
+      status: title.status,
+      statusLabel: STATUS_LABELS[columnKey(title)],
+      onStatusChange: (newStatus) => changeStatus(title, newStatus),
+    }));
+    info.append(headingButton);
 
     const metadata = [title.type, title.genre, title.release_year, title.runtime_minutes && `${title.runtime_minutes} min`]
       .filter(Boolean);
@@ -987,6 +1546,8 @@ if (watchlistPlan) {
       throw new Error(`Could not check your sign-in: ${sessionError.message}`);
     }
     if (!sessionData.session) {
+      currentSession = null;
+      await loadTMDBWatchlist();
       status.textContent = 'Sign in to view your existing watchlist, or ';
       const signInLink = document.createElement('a');
       signInLink.href = 'auth.html?returnTo=watchlist.html';
@@ -999,6 +1560,7 @@ if (watchlistPlan) {
       return;
     }
 
+    currentSession = sessionData.session;
     const { data, error } = await db
       .from('user_tmdb_titles')
       .select('id, tmdb_id, title, type, genre, release_year, runtime_minutes, rating, description, poster_url, status, created_at')
@@ -1010,6 +1572,7 @@ if (watchlistPlan) {
 
     savedTitles = data || [];
     renderWatchlist();
+    await loadTMDBWatchlist();
   };
 
   searchInput.addEventListener('input', renderWatchlist);
@@ -1195,14 +1758,26 @@ if (historyRows) {
     const titleCell = document.createElement('td');
     const titleLayout = document.createElement('div');
     titleLayout.className = 'title-row';
-    const poster = createPoster(title);
-    poster.classList.add('poster-sm');
-    titleLayout.append(poster);
+    titleLayout.append(createTitlePreviewTrigger(
+      title,
+      () => openTitlePreview(title, {
+        status: 'completed',
+        statusLabel: 'Completed',
+        onStatusChange: (newStatus) => changeHistoryStatus(title, newStatus),
+      }),
+      'history-preview-trigger',
+    ));
 
     const titleInfo = document.createElement('div');
-    const heading = document.createElement('h3');
-    heading.className = 'row-title';
+    const heading = document.createElement('button');
+    heading.className = 'title-preview-heading-trigger row-title';
+    heading.type = 'button';
     heading.textContent = title.title;
+    heading.addEventListener('click', () => openTitlePreview(title, {
+      status: 'completed',
+      statusLabel: 'Completed',
+      onStatusChange: (newStatus) => changeHistoryStatus(title, newStatus),
+    }));
     const metadata = [title.release_year, title.genre, title.runtime_minutes !== null && title.runtime_minutes !== undefined
       ? `${title.runtime_minutes} min`
       : null].filter(Boolean);
@@ -1224,6 +1799,29 @@ if (historyRows) {
 
     row.append(titleCell, typeCell, dateCell, renderRating(title));
     return row;
+  };
+
+  const changeHistoryStatus = async (title, newStatus) => {
+    if (newStatus === 'completed') {
+      return true;
+    }
+
+    const { error } = await db
+      .from('user_tmdb_titles')
+      .update({ status: newStatus })
+      .eq('id', title.id)
+      .eq('user_id', currentUserId)
+      .eq('status', 'completed');
+    if (error) {
+      console.error('Could not change completed title status:', error);
+      setStatus(`Could not change status: ${error.message}`, true);
+      return false;
+    }
+
+    completedTitles = completedTitles.filter((item) => item.id !== title.id);
+    renderHistory();
+    setStatus(`${title.title} was removed from Watch History.`);
+    return true;
   };
 
   const renderHistory = () => {
@@ -1346,7 +1944,7 @@ if (historyRows) {
     currentUserId = sessionData.session.user.id;
     const { data, error } = await db
       .from('user_tmdb_titles')
-      .select('id, title, type, genre, release_year, runtime_minutes, poster_url, personal_rating, completed_at')
+      .select('id, tmdb_id, title, type, genre, release_year, runtime_minutes, poster_url, personal_rating, completed_at')
       .eq('user_id', currentUserId)
       .eq('status', 'completed')
       .order('completed_at', { ascending: false });

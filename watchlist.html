@@ -109,6 +109,25 @@
         </label>
       </div>
 
+      <section id="tmdb-watchlist-panel" class="tmdb-watchlist-panel" aria-labelledby="tmdb-watchlist-title">
+        <header class="tmdb-watchlist-heading">
+          <div>
+            <h2 id="tmdb-watchlist-title">TMDB Watchlist</h2>
+            <p>Titles saved to your connected TMDB account.</p>
+          </div>
+          <span id="tmdb-watchlist-account" class="tmdb-account-label"></span>
+        </header>
+        <p id="tmdb-watchlist-status" class="explore-status" role="status" aria-live="polite">
+          Checking your TMDB connection...
+        </p>
+        <div id="tmdb-watchlist-grid" class="tmdb-watchlist-grid"></div>
+        <div class="load-more-wrap">
+          <button id="tmdb-watchlist-more" class="account-secondary-button" type="button" hidden>
+            Load more from TMDB
+          </button>
+        </div>
+      </section>
+
       <p id="watchlist-status" class="explore-status" role="status" aria-live="polite">Loading your watchlist...</p>
 
       <!-- Three status columns -->

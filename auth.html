@@ -137,6 +137,22 @@
               </div>
             </form>
           </section>
+
+          <section class="account-panel tmdb-connection-panel">
+            <header class="account-panel-heading">
+              <h2>TMDB account</h2>
+              <p>Optionally connect TMDB to view its personal watchlist in Movie Hub.</p>
+            </header>
+            <p id="tmdb-connection-status" class="account-panel-copy" role="status" aria-live="polite">
+              Checking TMDB connection...
+            </p>
+            <div class="account-actions">
+              <button id="tmdb-connect-button" class="btn-primary" type="button">Connect TMDB account</button>
+              <button id="tmdb-disconnect-button" class="account-secondary-button" type="button" hidden>
+                Disconnect TMDB
+              </button>
+            </div>
+          </section>
         </div>
 
         <aside class="account-sidebar">
