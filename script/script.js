@@ -1021,6 +1021,356 @@ if (watchlistPlan) {
   });
 }
 
+const historyRows = document.querySelector('#history-rows');
+
+if (historyRows) {
+  const searchInput = document.querySelector('#history-search');
+  const typeFilter = document.querySelector('#history-type-filter');
+  const ratingFilter = document.querySelector('#history-rating-filter');
+  const monthFilter = document.querySelector('#history-month-filter');
+  const sortSelect = document.querySelector('#history-sort');
+  const status = document.querySelector('#history-status');
+  const completedCount = document.querySelector('#stat-completed');
+  const typeBreakdown = document.querySelector('#stat-split');
+  const averageRating = document.querySelector('#stat-average');
+  const monthTitle = document.querySelector('#stat-month-title');
+  const monthCount = document.querySelector('#stat-month-count');
+  const monthLabel = document.querySelector('#stat-month-label');
+  const showingCount = document.querySelector('#history-showing-count');
+  const totalCount = document.querySelector('#history-total-count');
+  let completedTitles = [];
+  let currentUserId = null;
+  let monthFilterInitialized = false;
+
+  const setStatus = (message, isError = false) => {
+    status.textContent = message;
+    status.className = isError ? 'explore-status explore-status--error' : 'explore-status';
+    status.setAttribute('role', isError ? 'alert' : 'status');
+    status.hidden = !message;
+  };
+
+  const getMonthKey = (dateValue) => {
+    const date = new Date(dateValue);
+    if (Number.isNaN(date.getTime())) {
+      return null;
+    }
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  };
+
+  const formatMonth = (monthKey) => {
+    const [year, month] = monthKey.split('-').map(Number);
+    return new Date(year, month - 1, 1).toLocaleDateString(undefined, {
+      month: 'long',
+      year: 'numeric',
+    });
+  };
+
+  const formatCompletedDate = (dateValue) => {
+    if (!dateValue) {
+      return 'Date unavailable';
+    }
+    const date = new Date(dateValue);
+    return Number.isNaN(date.getTime())
+      ? 'Date unavailable'
+      : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  };
+
+  const renderRating = (title) => {
+    const cell = document.createElement('td');
+    const ratingValue = title.personal_rating === null || title.personal_rating === undefined
+      ? null
+      : Number(title.personal_rating);
+    const rating = Number.isFinite(ratingValue) ? ratingValue : null;
+    const display = document.createElement('div');
+    display.className = 'history-rating';
+
+    const stars = document.createElement('span');
+    stars.className = 'rating-stars';
+    stars.setAttribute('aria-hidden', 'true');
+    for (let index = 1; index <= 5; index += 1) {
+      const star = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      star.classList.add('icon');
+      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      use.setAttribute('href', rating !== null && index <= Math.round(rating) ? '#i-star' : '#i-star-empty');
+      star.append(use);
+      stars.append(star);
+    }
+
+    const score = document.createElement('span');
+    score.className = 'rating-score';
+    score.setAttribute('aria-label', rating === null ? 'Unrated' : `${rating.toFixed(1)} out of 5`);
+    const scoreValue = document.createElement('strong');
+    scoreValue.textContent = rating === null ? '—' : rating.toFixed(1);
+    const scoreScale = document.createElement('small');
+    scoreScale.textContent = '/ 5';
+    score.append(scoreValue, scoreScale);
+
+    const editButton = document.createElement('button');
+    editButton.className = 'icon-btn history-rating-edit';
+    editButton.type = 'button';
+    editButton.setAttribute('aria-label', `Edit rating for ${title.title}`);
+    const editIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    editIcon.classList.add('icon');
+    const editUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    editUse.setAttribute('href', '#i-pencil');
+    editIcon.append(editUse);
+    editButton.append(editIcon);
+    display.append(stars, score, editButton);
+
+    const editor = document.createElement('form');
+    editor.className = 'history-rating-editor';
+    editor.hidden = true;
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.min = '0';
+    input.max = '5';
+    input.step = '0.1';
+    input.value = rating === null ? '' : String(rating);
+    input.setAttribute('aria-label', `Personal rating for ${title.title}, from 0 to 5`);
+    const saveButton = document.createElement('button');
+    saveButton.className = 'history-rating-save';
+    saveButton.type = 'submit';
+    saveButton.textContent = 'Save';
+    const cancelButton = document.createElement('button');
+    cancelButton.className = 'history-rating-cancel';
+    cancelButton.type = 'button';
+    cancelButton.textContent = 'Cancel';
+    editor.append(input, saveButton, cancelButton);
+
+    editButton.addEventListener('click', () => {
+      display.hidden = true;
+      editor.hidden = false;
+      input.focus();
+    });
+    cancelButton.addEventListener('click', () => {
+      display.hidden = false;
+      editor.hidden = true;
+    });
+    editor.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!input.checkValidity()) {
+        input.reportValidity();
+        return;
+      }
+
+      const updatedRating = input.value === '' ? null : Number(input.value);
+      input.disabled = true;
+      saveButton.disabled = true;
+      cancelButton.disabled = true;
+      saveButton.textContent = 'Saving...';
+      try {
+        const { data, error } = await db
+          .from('user_tmdb_titles')
+          .update({ personal_rating: updatedRating })
+          .eq('id', title.id)
+          .eq('user_id', currentUserId)
+          .eq('status', 'completed')
+          .select('personal_rating')
+          .single();
+
+        if (error) {
+          throw error;
+        }
+
+        title.personal_rating = data.personal_rating;
+        renderHistory();
+        setStatus(`Rating saved for ${title.title}.`);
+      } catch (error) {
+        console.error('Could not update personal rating:', error);
+        setStatus(`Could not save the rating: ${error.message}`, true);
+      } finally {
+        input.disabled = false;
+        saveButton.disabled = false;
+        cancelButton.disabled = false;
+        saveButton.textContent = 'Save';
+      }
+    });
+
+    cell.append(display, editor);
+    return cell;
+  };
+
+  const renderTitleRow = (title) => {
+    const row = document.createElement('tr');
+    const titleCell = document.createElement('td');
+    const titleLayout = document.createElement('div');
+    titleLayout.className = 'title-row';
+    const poster = createPoster(title);
+    poster.classList.add('poster-sm');
+    titleLayout.append(poster);
+
+    const titleInfo = document.createElement('div');
+    const heading = document.createElement('h3');
+    heading.className = 'row-title';
+    heading.textContent = title.title;
+    const metadata = [title.release_year, title.genre, title.runtime_minutes !== null && title.runtime_minutes !== undefined
+      ? `${title.runtime_minutes} min`
+      : null].filter(Boolean);
+    const meta = document.createElement('p');
+    meta.className = 'row-meta';
+    meta.textContent = metadata.join(' · ') || 'Details unavailable';
+    titleInfo.append(heading, meta);
+    titleLayout.append(titleInfo);
+    titleCell.append(titleLayout);
+
+    const typeCell = document.createElement('td');
+    const typeBadge = document.createElement('span');
+    typeBadge.className = `tag history-type-tag history-type-tag--${title.type}`;
+    typeBadge.textContent = title.type === 'series' ? 'Series' : 'Movie';
+    typeCell.append(typeBadge);
+
+    const dateCell = document.createElement('td');
+    dateCell.textContent = formatCompletedDate(title.completed_at);
+
+    row.append(titleCell, typeCell, dateCell, renderRating(title));
+    return row;
+  };
+
+  const renderHistory = () => {
+    const query = searchInput.value.trim().toLocaleLowerCase();
+    const selectedType = typeFilter.value;
+    const selectedRating = ratingFilter.value;
+    const selectedMonth = monthFilter.value;
+    const sort = sortSelect.value;
+    const visibleTitles = completedTitles.filter((title) => {
+      const matchesQuery = `${title.title} ${title.genre || ''}`.toLocaleLowerCase().includes(query);
+      const matchesType = selectedType === 'all' || title.type === selectedType;
+      const hasRating = title.personal_rating !== null && title.personal_rating !== undefined;
+      const matchesRating = selectedRating === 'all' ||
+        (selectedRating === 'rated' && hasRating) ||
+        (selectedRating === 'unrated' && !hasRating);
+      const titleMonth = title.completed_at && getMonthKey(title.completed_at);
+      const matchesMonth = selectedMonth === 'all' || titleMonth === selectedMonth;
+      return matchesQuery && matchesType && matchesRating && matchesMonth;
+    });
+
+    visibleTitles.sort((a, b) => {
+      if (sort === 'title') {
+        return a.title.localeCompare(b.title);
+      }
+      if (sort === 'rating') {
+        const ratingA = a.personal_rating === null ? -1 : Number(a.personal_rating);
+        const ratingB = b.personal_rating === null ? -1 : Number(b.personal_rating);
+        return ratingB - ratingA || new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime();
+      }
+      const dateA = new Date(a.completed_at).getTime();
+      const dateB = new Date(b.completed_at).getTime();
+      return sort === 'oldest' ? dateA - dateB : dateB - dateA;
+    });
+
+    const movieCount = completedTitles.filter((title) => title.type === 'movie').length;
+    const seriesCount = completedTitles.filter((title) => title.type === 'series').length;
+    completedCount.textContent = String(completedTitles.length);
+    typeBreakdown.textContent = `${movieCount} movies · ${seriesCount} series`;
+    const ratings = completedTitles
+      .filter((title) => title.personal_rating !== null && title.personal_rating !== undefined)
+      .map((title) => Number(title.personal_rating))
+      .filter(Number.isFinite);
+    const average = ratings.length
+      ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length
+      : null;
+    averageRating.textContent = average === null ? '—' : average.toFixed(1);
+
+    const currentMonth = getMonthKey(new Date());
+    const summaryMonth = selectedMonth === 'all' ? currentMonth : selectedMonth;
+    monthTitle.textContent = summaryMonth === currentMonth ? 'Finished this month' : 'Finished in';
+    monthCount.textContent = String(completedTitles.filter(
+      (title) => title.completed_at && getMonthKey(title.completed_at) === summaryMonth,
+    ).length);
+    monthLabel.textContent = formatMonth(summaryMonth);
+
+    const rows = document.createDocumentFragment();
+    visibleTitles.forEach((title) => rows.append(renderTitleRow(title)));
+    historyRows.replaceChildren(rows);
+    showingCount.textContent = String(visibleTitles.length);
+    totalCount.textContent = String(completedTitles.length);
+
+    if (completedTitles.length === 0) {
+      setStatus('No completed titles yet. Mark a title as completed in your Watchlist to see it here.');
+    } else if (visibleTitles.length === 0) {
+      setStatus('No completed titles match these filters.');
+    } else {
+      setStatus('');
+    }
+  };
+
+  const updateMonthOptions = () => {
+    const selectedMonth = monthFilter.value;
+    const currentMonth = getMonthKey(new Date());
+    const months = new Set([currentMonth]);
+    completedTitles.forEach((title) => {
+      const month = title.completed_at && getMonthKey(title.completed_at);
+      if (month) {
+        months.add(month);
+      }
+    });
+
+    monthFilter.replaceChildren();
+    const allMonths = document.createElement('option');
+    allMonths.value = 'all';
+    allMonths.textContent = 'All months';
+    monthFilter.append(allMonths);
+    [...months].sort((a, b) => b.localeCompare(a)).forEach((month) => {
+      const option = document.createElement('option');
+      option.value = month;
+      option.textContent = formatMonth(month);
+      monthFilter.append(option);
+    });
+
+    if (!monthFilterInitialized) {
+      monthFilter.value = 'all';
+      monthFilterInitialized = true;
+    } else if (selectedMonth === 'all' || months.has(selectedMonth)) {
+      monthFilter.value = selectedMonth;
+    } else {
+      monthFilter.value = currentMonth;
+    }
+  };
+
+  const loadHistory = async () => {
+    setStatus('Loading completed titles...');
+    const { data: sessionData, error: sessionError } = await db.auth.getSession();
+    if (sessionError) {
+      throw new Error(`Could not check your sign-in: ${sessionError.message}`);
+    }
+    if (!sessionData.session) {
+      setStatus('');
+      const signInLink = document.createElement('a');
+      signInLink.href = 'auth.html?returnTo=history.html';
+      signInLink.textContent = 'Sign in';
+      status.append('Sign in to view your watch history. ', signInLink);
+      status.hidden = false;
+      return;
+    }
+
+    currentUserId = sessionData.session.user.id;
+    const { data, error } = await db
+      .from('user_tmdb_titles')
+      .select('id, title, type, genre, release_year, runtime_minutes, poster_url, personal_rating, completed_at')
+      .eq('user_id', currentUserId)
+      .eq('status', 'completed')
+      .order('completed_at', { ascending: false });
+
+    if (error) {
+      throw new Error(`Could not load your watch history: ${error.message}`);
+    }
+
+    completedTitles = data || [];
+    updateMonthOptions();
+    renderHistory();
+  };
+
+  searchInput.addEventListener('input', renderHistory);
+  typeFilter.addEventListener('change', renderHistory);
+  ratingFilter.addEventListener('change', renderHistory);
+  monthFilter.addEventListener('change', renderHistory);
+  sortSelect.addEventListener('change', renderHistory);
+  loadHistory().catch((error) => {
+    console.error('Could not load your watch history:', error);
+    setStatus(error.message, true);
+  });
+}
+
 const dashboardTotal = document.querySelector('#stat-total');
 
 if (dashboardTotal) {

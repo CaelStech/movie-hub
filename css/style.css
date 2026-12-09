@@ -1478,7 +1478,7 @@ li.seg--done .dot {
 }
 
 .toolbar--history .search {
-  flex: 0 1 590px;
+  flex: 1 1 320px;
 }
 
 .select--end {
@@ -1496,9 +1496,17 @@ li.seg--done .dot {
   overflow-x: auto;
 }
 
+.history-table-heading {
+  margin: 0;
+  padding: 24px 34px;
+  border-bottom: 1px solid var(--border);
+  font-size: 20px;
+  font-weight: 600;
+}
+
 .history-table {
   width: 100%;
-  min-width: 780px;
+  min-width: 980px;
   border-collapse: collapse;
 }
 
@@ -1529,7 +1537,7 @@ li.seg--done .dot {
 .history-table th:last-child,
 .history-table td:last-child {
   padding-right: 34px;
-  width: 70px;
+  width: 290px;
 }
 
 .history-table tbody tr:hover {
@@ -1575,6 +1583,18 @@ li.seg--done .dot {
   color: #cfc8cd;
 }
 
+.history-type-tag {
+  white-space: nowrap;
+}
+
+.history-type-tag--movie {
+  color: #f0a0a8;
+}
+
+.history-type-tag--series {
+  color: #a7c7df;
+}
+
 .rating {
   display: flex;
   align-items: center;
@@ -1613,8 +1633,12 @@ li.seg--done .dot {
   place-items: center;
   width: 38px;
   height: 38px;
+  padding: 0;
+  border: 0;
   border-radius: 10px;
+  background: transparent;
   color: var(--muted);
+  cursor: pointer;
   transition: background .2s, color .2s;
 }
 
@@ -1626,6 +1650,77 @@ li.seg--done .dot {
 .icon-btn .icon {
   width: 19px;
   height: 19px;
+}
+
+.history-rating {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.history-rating .rating-stars {
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.history-rating .rating-stars .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.history-rating .rating-score {
+  white-space: nowrap;
+}
+
+.history-rating .rating-score strong {
+  font-size: 15px;
+}
+
+.history-rating .rating-score small {
+  margin-left: 4px;
+}
+
+.history-rating-editor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-rating-editor[hidden] {
+  display: none;
+}
+
+.history-rating-editor input {
+  width: 76px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #2a272c;
+  color: var(--text);
+  font: inherit;
+}
+
+.history-rating-save,
+.history-rating-cancel {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #2a272c;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.history-rating-save {
+  border-color: var(--rose);
+  background: var(--rose);
+  color: #2a1015;
+  font-weight: 600;
+}
+
+.history-rating-save:disabled {
+  cursor: wait;
+  opacity: .7;
 }
 
 .table-foot {

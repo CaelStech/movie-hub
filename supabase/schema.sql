@@ -48,8 +48,11 @@ create table if not exists public.user_tmdb_titles (
   rating numeric(3, 1) check (rating is null or rating between 0 and 10),
   description text,
   poster_url text,
+  personal_rating numeric(2, 1) constraint user_tmdb_titles_personal_rating_range
+    check (personal_rating is null or personal_rating between 0 and 5),
   status text not null default 'plan_to_watch'
     check (status in ('plan_to_watch', 'watching', 'completed')),
+  completed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (user_id, tmdb_id)
@@ -61,6 +64,9 @@ create index if not exists user_library_user_status_idx
   on public.user_library (user_id, status);
 create index if not exists user_tmdb_titles_user_status_idx
   on public.user_tmdb_titles (user_id, status);
+create index if not exists user_tmdb_titles_user_completed_at_idx
+  on public.user_tmdb_titles (user_id, completed_at desc)
+  where status = 'completed';
 
 create or replace function public.set_updated_at()
 returns trigger
@@ -72,10 +78,34 @@ begin
 end;
 $$;
 
+create or replace function public.set_user_tmdb_title_completed_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.status = 'completed' and new.completed_at is null then
+    if tg_op = 'UPDATE' then
+      new.completed_at := old.completed_at;
+    end if;
+    if new.completed_at is null then
+      new.completed_at := now();
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
 drop trigger if exists user_library_set_updated_at on public.user_library;
 create trigger user_library_set_updated_at
 before update on public.user_library
 for each row execute function public.set_updated_at();
+
+drop trigger if exists user_tmdb_titles_set_completed_at on public.user_tmdb_titles;
+create trigger user_tmdb_titles_set_completed_at
+before insert or update on public.user_tmdb_titles
+for each row execute function public.set_user_tmdb_title_completed_at();
 
 drop trigger if exists user_tmdb_titles_set_updated_at on public.user_tmdb_titles;
 create trigger user_tmdb_titles_set_updated_at

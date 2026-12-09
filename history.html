@@ -22,7 +22,7 @@
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
     <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
-    <!-- Two star symbols so a rating of 3.5 can mix filled and empty stars later -->
+    <!-- Filled and outline stars used for personal ratings. -->
     <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3 7 7 .6-5.3 4.7 1.6 7.2-6.3-3.8-6.3 3.8 1.6-7.2L2 9.6 9 9z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-star-empty" viewBox="0 0 24 24"><path d="m12 2 3 7 7 .6-5.3 4.7 1.6 7.2-6.3-3.8-6.3 3.8 1.6-7.2L2 9.6 9 9z"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
@@ -79,26 +79,112 @@
           <h1>Watch History</h1>
           <p class="tagline">Every story you’ve finished, in one place.</p>
         </div>
-        <button class="btn-primary" type="button">
+        <a class="btn-primary" href="explore.html">
           <svg class="icon"><use href="#i-plus"/></svg>Add title
-        </button>
+        </a>
       </header>
 
       <!-- Stats -->
       <section class="stats stats--history" aria-label="History stats">
         <article class="stat stat--dark">
           <p class="stat-label">Completed titles</p>
-          <p class="stat-value"><strong id="stat-completed">24</strong><span id="stat-split">18 movies · 6 series</span></p>
+          <p class="stat-value">
+            <strong id="stat-completed">0</strong>
+            <span id="stat-split">0 movies · 0 series</span>
+          </p>
         </article>
         <article class="stat stat--tint">
           <p class="stat-label">Average personal rating</p>
-          <p class="stat-value"><strong id="stat-average">4.4</strong><span>Out of 5 stars</span></p>
+          <p class="stat-value">
+            <strong id="stat-average">—</strong>
+            <span>Out of 5 stars</span>
+          </p>
         </article>
+        <article class="stat stat--dark">
+          <p class="stat-label" id="stat-month-title">Finished this month</p>
+          <p class="stat-value">
+            <strong id="stat-month-count">0</strong>
+            <span id="stat-month-label">This month</span>
+          </p>
+        </article>
+      </section>
+
+      <div class="toolbar toolbar--history">
+        <label class="search">
+          <svg class="icon"><use href="#i-search"/></svg>
+          <input id="history-search" type="search" placeholder="Search completed titles..." aria-label="Search completed titles" autocomplete="off">
+        </label>
+
+        <label class="select">
+          <span class="sr-only">Filter by type</span>
+          <select id="history-type-filter">
+            <option value="all">All types</option>
+            <option value="movie">Movie</option>
+            <option value="series">Series</option>
+          </select>
+          <svg class="icon"><use href="#i-chevron"/></svg>
+        </label>
+
+        <label class="select">
+          <span class="sr-only">Filter by rating</span>
+          <select id="history-rating-filter">
+            <option value="all">All ratings</option>
+            <option value="rated">Rated</option>
+            <option value="unrated">Unrated</option>
+          </select>
+          <svg class="icon"><use href="#i-chevron"/></svg>
+        </label>
+
+        <label class="select">
+          <span class="sr-only">Filter by month completed</span>
+          <select id="history-month-filter">
+            <option value="all">All months</option>
+          </select>
+          <svg class="icon"><use href="#i-chevron"/></svg>
+        </label>
+
+        <label class="select select--end">
+          <span class="sr-only">Sort completed titles</span>
+          <select id="history-sort">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="rating">Highest rated</option>
+            <option value="title">Title A–Z</option>
+          </select>
+          <svg class="icon"><use href="#i-chevron"/></svg>
+        </label>
+      </div>
+
+      <p id="history-status" class="explore-status" role="status" aria-live="polite">Loading completed titles...</p>
+
+      <section class="table-card" aria-labelledby="history-table-title">
+        <h2 id="history-table-title" class="history-table-heading">Finished, not forgotten</h2>
+        <div class="table-scroll">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th scope="col">Title</th>
+                <th scope="col">Type</th>
+                <th scope="col">Date completed</th>
+                <th scope="col">Personal rating</th>
+              </tr>
+            </thead>
+            <tbody id="history-rows"></tbody>
+          </table>
+        </div>
+        <footer class="table-foot">
+          <p>Your completed titles</p>
+          <p>Showing <span id="history-showing-count">0</span> of <span id="history-total-count">0</span> completed titles</p>
+        </footer>
       </section>
 
     </main>
 
   </div>
 
+  <script>
+    document.getElementById('today').textContent =
+      new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  </script>
 </body>
 </html>
