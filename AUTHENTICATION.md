@@ -100,16 +100,16 @@ The Watchlist currently reads the signed-in user's `public.user_tmdb_titles` row
 
 ## Explore and TMDB
 
-When Explore loads, it requests TMDB's weekly trending movies and TV series through the Edge Function. Typing a query searches TMDB; the request is debounced by 350 ms. Both the trending feed and search results can be filtered by movie/series type and genre. Clearing the query returns to the trending feed. Loading, empty, and error states are shown on the page.
+When Explore loads, it requests TMDB's weekly trending movies and TV series through the Edge Function. Typing a query searches TMDB; the request is debounced by 350 ms. Both the trending feed and search results can be filtered by movie/series type and genre, and the Load more titles button fetches additional pages. Clearing the query returns to the trending feed. Loading, empty, and error states are shown on the page.
 
 TMDB requests go through the Edge Function named `tmdb`:
 
-- Trending sends `{ action: "trending" }` and returns this week's trending movies and TV series with normalized metadata.
-- Search sends `{ action: "search", query }` and returns matching movie and TV results.
+- Trending sends `{ action: "trending", page }` and returns this week's trending movies and TV series with normalized metadata and pagination details.
+- Search sends `{ action: "search", query, page }` and returns matching movie and TV results with pagination details.
 - Add sends `{ action: "add", tmdbId, mediaType }`, fetches the title details server-side, and inserts the title into the caller's `user_tmdb_titles` rows with `plan_to_watch` status.
 - Search accepts the public/publishable client; adding requires a user session. The function prioritizes user auth over publishable auth, checks `ctx.authMode` for the add action, and gets the row owner from `ctx.userClaims.id`. Explore sends the current session's access token; RLS still limits database access to that user.
 - The function rejects unsupported methods/actions and invalid inputs, and returns explicit errors when TMDB or database operations fail.
-- `window.searchTMDB(query)` is available for browser-console testing.
+- `window.searchTMDB(query, page)` is available for browser-console testing and returns `{ results, totalPages }`.
 
 ### TMDB secret and deployment
 

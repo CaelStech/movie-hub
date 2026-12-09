@@ -680,6 +680,28 @@ li.seg--done .dot {
   gap: 16px;
 }
 
+.load-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 28px;
+}
+
+.load-more-button {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.load-more-button:disabled {
+  cursor: wait;
+  opacity: .7;
+}
+
+.load-more-button[hidden] {
+  display: none;
+}
+
 .explore-status {
   margin-bottom: 20px;
   color: var(--muted);

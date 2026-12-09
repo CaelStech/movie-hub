@@ -122,6 +122,10 @@ export default {
       if (action === "search" && !query) {
         return Response.json({ error: "A search query is required." }, { status: 400 });
       }
+      const page = body.page ?? 1;
+      if (typeof page !== "number" || !Number.isSafeInteger(page) || page < 1 || page > 500) {
+        return Response.json({ error: "Page must be an integer between 1 and 500." }, { status: 400 });
+      }
 
       try {
         const isSearch = action === "search";
@@ -134,8 +138,9 @@ export default {
                 query,
                 include_adult: "false",
                 language: "en-US",
+                page: String(page),
               }
-              : { language: "en-US" },
+              : { language: "en-US", page: String(page) },
           ),
           loadGenreMaps(apiKey),
         ]);
@@ -178,7 +183,17 @@ export default {
           })
           .filter((item) => typeof item.title === "string" && item.title.trim());
 
-        return Response.json({ results });
+        const totalPages = typeof searchData.total_pages === "number" &&
+            Number.isSafeInteger(searchData.total_pages) &&
+            searchData.total_pages >= 1
+          ? Math.min(searchData.total_pages, 500)
+          : 1;
+
+        return Response.json({
+          results,
+          page,
+          totalPages,
+        });
       } catch {
         console.error(`TMDB ${action} request failed while contacting TMDB.`);
         return Response.json({ error: `TMDB ${action} request failed.` }, { status: 502 });

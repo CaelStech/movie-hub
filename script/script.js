@@ -92,20 +92,23 @@ async function getFunctionErrorMessage(error) {
   return error.message;
 }
 
-async function searchTMDB(query) {
+async function searchTMDB(query, page = 1) {
   if (typeof query !== 'string' || !query.trim()) {
     throw new TypeError('Enter a search term.');
   }
+  if (!Number.isSafeInteger(page) || page < 1 || page > 500) {
+    throw new TypeError('Page must be an integer between 1 and 500.');
+  }
 
   const { data, error } = await db.functions.invoke('tmdb', {
-    body: { action: 'search', query: query.trim() },
+    body: { action: 'search', query: query.trim(), page },
   });
 
   if (error) {
     throw new Error(`TMDB search failed: ${await getFunctionErrorMessage(error)}`);
   }
 
-  if (!data || !Array.isArray(data.results)) {
+  if (!data || !Array.isArray(data.results) || !Number.isSafeInteger(data.totalPages)) {
     const functionMessage = data && typeof data.message === 'string'
       ? ` The function replied: "${data.message}".`
       : '';
@@ -115,25 +118,29 @@ async function searchTMDB(query) {
     );
   }
 
-  return data.results;
+  return { results: data.results, totalPages: data.totalPages };
 }
 
-async function loadTrendingTMDB() {
+async function loadTrendingTMDB(page = 1) {
+  if (!Number.isSafeInteger(page) || page < 1 || page > 500) {
+    throw new TypeError('Page must be an integer between 1 and 500.');
+  }
+
   const { data, error } = await db.functions.invoke('tmdb', {
-    body: { action: 'trending' },
+    body: { action: 'trending', page },
   });
 
   if (error) {
     throw new Error(`Could not load trending titles: ${await getFunctionErrorMessage(error)}`);
   }
 
-  if (!data || !Array.isArray(data.results)) {
+  if (!data || !Array.isArray(data.results) || !Number.isSafeInteger(data.totalPages)) {
     throw new Error(
       'TMDB trending returned an unexpected response. Deploy the current tmdb Edge Function.',
     );
   }
 
-  return data.results;
+  return { results: data.results, totalPages: data.totalPages };
 }
 
 async function addTMDBTitle(tmdbId, mediaType, accessToken) {
@@ -446,13 +453,18 @@ if (exploreGrid) {
   const resultCount = document.querySelector('#results-count');
   const showingCount = document.querySelector('#showing-count');
   const sectionTitle = document.querySelector('#discover-title');
+  const loadMoreButton = document.querySelector('#load-more');
   let defaultTMDBTitles = null;
+  let defaultTotalPages = 1;
   let tmdbResults = [];
+  let currentPage = 0;
+  let totalPages = 1;
   let searchTimer;
   let searchRequest = 0;
   let isSearching = false;
   let isLoading = true;
   let isLoadingTrending = false;
+  let isLoadingMore = false;
   let isSearchResults = false;
   const addedTMDBIds = new Set();
 
@@ -461,6 +473,12 @@ if (exploreGrid) {
     status.className = isError ? 'explore-status explore-status--error' : 'explore-status';
     status.setAttribute('role', isError ? 'alert' : 'status');
     status.hidden = !message;
+  };
+
+  const updateLoadMoreButton = () => {
+    loadMoreButton.hidden = currentPage >= totalPages;
+    loadMoreButton.disabled = isLoadingMore;
+    loadMoreButton.textContent = isLoadingMore ? 'Loading...' : 'Load more titles';
   };
 
   const getGenres = (items) => [...new Set(
@@ -579,6 +597,7 @@ if (exploreGrid) {
 
     resultCount.textContent = String(filteredTitles.length);
     showingCount.textContent = String(filteredTitles.length);
+    updateLoadMoreButton();
     exploreGrid.replaceChildren();
     sectionTitle.textContent = isSearchResults ? 'TMDB search results' : 'Discover something good';
 
@@ -611,9 +630,13 @@ if (exploreGrid) {
     setStatus('Loading trending titles from TMDB...');
 
     try {
-      defaultTMDBTitles = await loadTrendingTMDB();
+      const data = await loadTrendingTMDB();
+      defaultTMDBTitles = data.results;
+      defaultTotalPages = data.totalPages;
       if (!searchInput.value.trim()) {
         tmdbResults = defaultTMDBTitles;
+        currentPage = 1;
+        totalPages = defaultTotalPages;
         updateGenreOptions(defaultTMDBTitles);
       }
     } catch (error) {
@@ -622,6 +645,9 @@ if (exploreGrid) {
         setStatus(error.message, true);
         resultCount.textContent = '0';
         showingCount.textContent = '0';
+        currentPage = 0;
+        totalPages = 1;
+        updateLoadMoreButton();
       }
     } finally {
       isLoadingTrending = false;
@@ -639,17 +665,23 @@ if (exploreGrid) {
     const query = searchInput.value.trim();
     searchRequest += 1;
     isSearching = false;
+    isLoadingMore = false;
+    updateLoadMoreButton();
 
     if (!query) {
       isSearchResults = false;
       if (defaultTMDBTitles === null) {
         tmdbResults = [];
+        currentPage = 0;
+        totalPages = 1;
         updateGenreOptions([]);
         isLoading = true;
         setStatus('Loading trending titles from TMDB...');
         loadTrendingTitles();
       } else {
         tmdbResults = defaultTMDBTitles;
+        currentPage = 1;
+        totalPages = defaultTotalPages;
         isLoading = false;
         updateGenreOptions(defaultTMDBTitles);
         renderTitles();
@@ -660,6 +692,9 @@ if (exploreGrid) {
     isSearchResults = true;
     isLoading = false;
     tmdbResults = [];
+    currentPage = 0;
+    totalPages = 1;
+    updateLoadMoreButton();
     updateGenreOptions([]);
     resultCount.textContent = '0';
     showingCount.textContent = '0';
@@ -671,12 +706,14 @@ if (exploreGrid) {
 
     searchTimer = setTimeout(async () => {
       try {
-        const results = await searchTMDB(query);
+        const data = await searchTMDB(query);
         if (currentRequest !== searchRequest) {
           return;
         }
 
-        tmdbResults = results;
+        tmdbResults = data.results;
+        currentPage = 1;
+        totalPages = data.totalPages;
         isSearching = false;
         updateGenreOptions(tmdbResults);
         renderTitles();
@@ -694,6 +731,49 @@ if (exploreGrid) {
         setStatus(error.message, true);
       }
     }, 350);
+  });
+
+  loadMoreButton.addEventListener('click', async () => {
+    if (isLoadingMore || currentPage >= totalPages) {
+      return;
+    }
+
+    const requestedPage = currentPage + 1;
+    const currentRequest = searchRequest;
+    const query = searchInput.value.trim();
+    isLoadingMore = true;
+    updateLoadMoreButton();
+    setStatus('Loading more titles...');
+
+    try {
+      const data = isSearchResults
+        ? await searchTMDB(query, requestedPage)
+        : await loadTrendingTMDB(requestedPage);
+      if (currentRequest !== searchRequest) {
+        return;
+      }
+
+      tmdbResults = [...tmdbResults, ...data.results];
+      currentPage = requestedPage;
+      totalPages = data.totalPages;
+      if (!isSearchResults) {
+        defaultTMDBTitles = tmdbResults;
+        defaultTotalPages = totalPages;
+      }
+      updateGenreOptions(tmdbResults);
+      renderTitles();
+    } catch (error) {
+      if (currentRequest !== searchRequest) {
+        return;
+      }
+      console.error('Could not load more TMDB titles:', error);
+      setStatus(error.message, true);
+    } finally {
+      if (currentRequest === searchRequest) {
+        isLoadingMore = false;
+        updateLoadMoreButton();
+      }
+    }
   });
 
   genreSelect.addEventListener('change', renderTitles);
