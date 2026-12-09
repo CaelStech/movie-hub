@@ -714,11 +714,128 @@ if (watchlistPlan) {
   const planTotal = document.querySelector('#total-plan');
   let savedTitles = [];
 
+  const STATUS_LABELS = {
+    plan_to_watch: 'Plan to Watch',
+    watching: 'Currently Watching',
+    completed: 'Completed',
+  };
+
+  const columns = {
+    plan_to_watch: {
+      list: document.querySelector('#list-plan'),
+      badge: document.querySelector('#badge-plan'),
+      shown: document.querySelector('#shown-plan'),
+      total: document.querySelector('#total-plan'),
+    },
+    watching: {
+      list: document.querySelector('#list-watching'),
+      badge: document.querySelector('#badge-watching'),
+      shown: document.querySelector('#shown-watching'),
+      total: document.querySelector('#total-watching'),
+    },
+    completed: {
+      list: document.querySelector('#list-done'),
+      badge: document.querySelector('#badge-done'),
+      shown: document.querySelector('#shown-done'),
+      total: document.querySelector('#total-done'),
+    },
+  };
+
+  const columnKey = (title) => (columns[title.status] ? title.status : 'plan_to_watch');
+
+  const PREVIEW_LIMIT = 4;
+  const requestedStatus = new URLSearchParams(window.location.search).get('status');
+  const focusStatus = requestedStatus && Object.hasOwn(columns, requestedStatus) ? requestedStatus : null;
+  const board = document.querySelector('.board');
+
+  if (focusStatus) {
+    board.classList.add('board--focus');
+    const backLink = document.createElement('a');
+    backLink.className = 'link-accent back-link';
+    backLink.href = 'watchlist.html';
+    backLink.textContent = '← Back to all lists';
+    board.before(backLink);
+  }
+
   const setStatus = (message, isError = false) => {
     status.textContent = message;
     status.className = isError ? 'explore-status explore-status--error' : 'explore-status';
     status.setAttribute('role', isError ? 'alert' : 'status');
     status.hidden = !message;
+  };
+
+  const changeStatus = async (title, newStatus, select) => {
+    const previous = columnKey(title);
+    if (newStatus === previous) {
+      return;
+    }
+
+    select.disabled = true;
+    const { error } = await db
+      .from('user_tmdb_titles')
+      .update({ status: newStatus })
+      .eq('id', title.id);
+
+    if (error) {
+      console.error('Could not change status:', error);
+      select.value = previous;
+      select.disabled = false;
+      setStatus(`Could not change status: ${error.message}`, true);
+      return;
+    }
+
+    title.status = newStatus;
+    renderWatchlist();
+  };
+
+  const createCard = (title) => {
+    const card = document.createElement('article');
+    card.className = 'title-card watchlist-card';
+
+    const main = document.createElement('div');
+    main.className = 'title-main';
+    main.append(createPoster(title));
+
+    const info = document.createElement('div');
+    info.className = 'title-info';
+    const heading = document.createElement('h3');
+    heading.textContent = title.title;
+    info.append(heading);
+
+    const metadata = [title.type, title.genre, title.release_year, title.runtime_minutes && `${title.runtime_minutes} min`]
+      .filter(Boolean);
+    if (metadata.length) {
+      const meta = document.createElement('p');
+      meta.className = 'title-meta';
+      meta.textContent = metadata.join(' · ');
+      info.append(meta);
+    }
+
+    const footer = document.createElement('div');
+    footer.className = 'title-foot watchlist-status-control';
+
+    const label = document.createElement('span');
+    label.className = 'status-label';
+    label.textContent = STATUS_LABELS[columnKey(title)];
+
+    const select = document.createElement('select');
+    select.className = 'watchlist-status-select';
+    select.setAttribute('aria-label', `Change status for ${title.title}`);
+    Object.entries(STATUS_LABELS).forEach(([value, text]) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      select.append(option);
+    });
+    select.value = columnKey(title);
+    select.addEventListener('change', () => changeStatus(title, select.value, select));
+
+    footer.append(label, select);
+    info.append(footer);
+
+    main.append(info);
+    card.append(main);
+    return card;
   };
 
   const renderWatchlist = () => {
@@ -741,57 +858,43 @@ if (watchlistPlan) {
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
 
-    watchlistPlan.replaceChildren();
+    const totals = { plan_to_watch: 0, watching: 0, completed: 0 };
+    const matches = { plan_to_watch: [], watching: [], completed: [] };
+
+    Object.values(columns).forEach(({ list }) => list.replaceChildren());
+    savedTitles.forEach((title) => {
+      totals[columnKey(title)] += 1;
+    });
     filtered.forEach((title) => {
-      const card = document.createElement('article');
-      card.className = 'title-card watchlist-card';
-
-      const main = document.createElement('div');
-      main.className = 'title-main';
-      main.append(createPoster(title));
-
-      const info = document.createElement('div');
-      info.className = 'title-info';
-      const heading = document.createElement('h3');
-      heading.textContent = title.title;
-      info.append(heading);
-
-      const metadata = [title.type, title.genre, title.release_year, title.runtime_minutes && `${title.runtime_minutes} min`]
-        .filter(Boolean);
-      if (metadata.length) {
-        const meta = document.createElement('p');
-        meta.className = 'title-meta';
-        meta.textContent = metadata.join(' · ');
-        info.append(meta);
-      }
-
-      if (title.description) {
-        const description = document.createElement('p');
-        description.className = 'explore-description';
-        description.textContent = title.description;
-        info.append(description);
-      }
-      main.append(info);
-      card.append(main);
-      watchlistPlan.append(card);
+      matches[columnKey(title)].push(title);
     });
 
-    const total = savedTitles.length;
-    collectionCount.textContent = String(total);
-    planBadge.textContent = String(total);
-    planTotal.textContent = String(total);
-    planShown.textContent = String(filtered.length);
-    document.querySelector('#badge-watching').textContent = '0';
-    document.querySelector('#total-watching').textContent = '0';
-    document.querySelector('#shown-watching').textContent = '0';
-    document.querySelector('#badge-done').textContent = '0';
-    document.querySelector('#total-done').textContent = '0';
-    document.querySelector('#shown-done').textContent = '0';
+    Object.entries(columns).forEach(([key, column]) => {
+      const section = column.list.closest('.column');
+      section.style.display = focusStatus && key !== focusStatus ? 'none' : '';
 
-    if (filtered.length === 0 && savedTitles.length > 0) {
-      setStatus('No titles match your filters.');
-    } else if (savedTitles.length === 0) {
+      const visible = focusStatus ? matches[key] : matches[key].slice(0, PREVIEW_LIMIT);
+      visible.forEach((title) => column.list.append(createCard(title)));
+
+      column.badge.textContent = String(totals[key]);
+      column.shown.textContent = String(visible.length);
+      column.total.textContent = String(matches[key].length);
+
+      const viewAll = section.querySelector('.column-foot a');
+      if (viewAll) {
+        viewAll.href = `watchlist.html?status=${key}`;
+        viewAll.style.display = !focusStatus && matches[key].length > PREVIEW_LIMIT ? '' : 'none';
+      }
+    });
+
+    collectionCount.textContent = String(savedTitles.length);
+
+    if (savedTitles.length === 0) {
       setStatus('Your watchlist is empty. Search Explore and add titles to get started.');
+    } else if (filtered.length === 0) {
+      setStatus('No titles match your filters.');
+    } else if (focusStatus && matches[focusStatus].length === 0) {
+      setStatus('No titles in this list yet.');
     } else {
       setStatus('');
     }
@@ -838,3 +941,234 @@ if (watchlistPlan) {
   });
 }
 
+const dashboardTotal = document.querySelector('#stat-total');
+
+if (dashboardTotal) {
+  const monthStat = document.querySelector('#stat-month');
+  const monthDiff = document.querySelector('#stat-month-diff');
+  const ratingStat = document.querySelector('#stat-rating');
+  const ratedStat = document.querySelector('#stat-rated');
+  const starIcons = document.querySelectorAll('.stars .icon');
+  const watchingCount = document.querySelector('#watching-count');
+  const watchingList = document.querySelector('#currently-watching');
+  const recentList = document.querySelector('#recently-added');
+  const countPlan = document.querySelector('#count-plan');
+  const countWatching = document.querySelector('#count-watching');
+  const countDone = document.querySelector('#count-done');
+  const segPlan = document.querySelector('.glance-bar .seg--plan');
+  const segWatching = document.querySelector('.glance-bar .seg--watching');
+  const segDone = document.querySelector('.glance-bar .seg--done');
+
+  const STATUS_LABELS = {
+    plan_to_watch: 'Plan to Watch',
+    watching: 'Watching',
+    completed: 'Completed',
+  };
+
+  // The "Add title" button takes you to Explore, where titles are added.
+  const addButton = document.querySelector('.page-head .btn-primary');
+  if (addButton) {
+    addButton.addEventListener('click', () => window.location.assign('explore.html'));
+  }
+
+  const setText = (element, value) => {
+    element.textContent = String(value);
+  };
+
+  // Show dashes while loading so the old sample numbers never flash.
+  const showLoading = () => {
+    [dashboardTotal, monthStat, ratingStat, ratedStat, watchingCount, countPlan, countWatching, countDone]
+      .forEach((element) => setText(element, '-'));
+    setText(monthDiff, 'Loading...');
+  };
+
+  const showMessage = (container, message, linkText, linkHref) => {
+    container.replaceChildren();
+    const text = document.createElement('p');
+    text.className = 'subtle';
+    text.textContent = message;
+    if (linkText) {
+      text.append(' ');
+      const link = document.createElement('a');
+      link.className = 'link-accent';
+      link.href = linkHref;
+      link.textContent = linkText;
+      text.append(link);
+    }
+    container.append(text);
+  };
+
+  const makePoster = (title, className) => {
+    if (title.poster_url) {
+      const img = document.createElement('img');
+      img.className = className;
+      img.src = title.poster_url;
+      img.alt = `${title.title} poster`;
+      img.loading = 'lazy';
+      return img;
+    }
+    const fallback = document.createElement('div');
+    fallback.className = `${className} poster-fallback`;
+    fallback.textContent = title.title.charAt(0).toUpperCase();
+    return fallback;
+  };
+
+  const renderWatching = (rows) => {
+    watchingList.replaceChildren();
+    if (rows.length === 0) {
+      showMessage(
+        watchingList,
+        'Nothing in progress yet. Move a title to Currently Watching in your',
+        'Watchlist',
+        'watchlist.html',
+      );
+      return;
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'watch-grid';
+    rows.slice(0, 5).forEach((title) => {
+      const card = document.createElement('article');
+      card.className = 'watch-card';
+      card.append(makePoster(title, 'watch-poster'));
+
+      const info = document.createElement('div');
+      info.className = 'watch-info';
+      const heading = document.createElement('h3');
+      heading.textContent = title.title;
+      const meta = document.createElement('p');
+      meta.className = 'subtle';
+      meta.textContent = [title.type, title.genre].filter(Boolean).join(' · ');
+      info.append(heading, meta);
+
+      card.append(info);
+      grid.append(card);
+    });
+    watchingList.append(grid);
+  };
+
+  const renderRecent = (rows) => {
+    recentList.replaceChildren();
+    if (rows.length === 0) {
+      showMessage(recentList, 'No titles yet. Find something in', 'Explore', 'explore.html');
+      return;
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'recent-grid';
+    rows.slice(0, 10).forEach((title) => {
+      const card = document.createElement('article');
+      card.className = 'recent-card';
+
+      const posterWrap = document.createElement('div');
+      posterWrap.className = 'recent-poster-wrap';
+      posterWrap.append(makePoster(title, 'recent-poster'));
+      const chip = document.createElement('span');
+      chip.className = 'recent-chip';
+      chip.textContent = STATUS_LABELS[title.status] || STATUS_LABELS.plan_to_watch;
+      posterWrap.append(chip);
+
+      const heading = document.createElement('h3');
+      heading.textContent = title.title;
+      const meta = document.createElement('p');
+      meta.className = 'subtle';
+      meta.textContent = [title.release_year, title.type, title.genre].filter(Boolean).join(' · ');
+
+      card.append(posterWrap, heading, meta);
+      grid.append(card);
+    });
+    recentList.append(grid);
+  };
+
+  const renderDashboard = (rows) => {
+    const byStatus = (status) => rows.filter((row) => row.status === status);
+    const plan = byStatus('plan_to_watch');
+    const watching = byStatus('watching');
+    const completed = byStatus('completed');
+
+    // 1. Totals and the "at a glance" box
+    setText(dashboardTotal, rows.length);
+    setText(countPlan, plan.length);
+    setText(countWatching, watching.length);
+    setText(countDone, completed.length);
+    setText(watchingCount, watching.length);
+    [[segPlan, plan.length], [segWatching, watching.length], [segDone, completed.length]]
+      .forEach(([segment, count]) => {
+        segment.style.flex = String(count);
+        segment.style.display = count ? '' : 'none';
+      });
+
+    // 2. Finished this month vs last month (uses updated_at as the finish date)
+    const now = new Date();
+    const startThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastMonthName = startLastMonth.toLocaleDateString('en-US', { month: 'long' });
+    const finishedThis = completed.filter((row) => new Date(row.updated_at) >= startThisMonth).length;
+    const finishedLast = completed.filter((row) => {
+      const date = new Date(row.updated_at);
+      return date >= startLastMonth && date < startThisMonth;
+    }).length;
+    const diff = finishedThis - finishedLast;
+    setText(monthStat, finishedThis);
+    setText(
+      monthDiff,
+      diff > 0 ? `${diff} more than ${lastMonthName}`
+        : diff < 0 ? `${Math.abs(diff)} fewer than ${lastMonthName}`
+          : `Same as ${lastMonthName}`,
+    );
+
+    // 3. Average rating: TMDB rating (0 to 10) of completed titles, shown out of 5
+    const ratings = completed.map((row) => Number(row.rating)).filter((value) => Number.isFinite(value) && value > 0);
+    const average = ratings.length ? ratings.reduce((sum, value) => sum + value, 0) / ratings.length / 2 : null;
+    setText(ratingStat, average === null ? '-' : average.toFixed(1));
+    setText(ratedStat, completed.length);
+    const filledStars = average === null ? 0 : Math.round(average);
+    starIcons.forEach((icon, index) => {
+      icon.style.opacity = index < filledStars ? '1' : '0.25';
+    });
+
+    // 4. Cards
+    renderWatching(watching.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)));
+    renderRecent(rows);
+  };
+
+  const loadDashboard = async () => {
+    showLoading();
+
+    const { data: sessionData, error: sessionError } = await db.auth.getSession();
+    if (sessionError) {
+      throw new Error(`Could not check your sign-in: ${sessionError.message}`);
+    }
+
+    if (!sessionData.session) {
+      [dashboardTotal, monthStat, watchingCount, countPlan, countWatching, countDone]
+        .forEach((element) => setText(element, 0));
+      setText(ratingStat, '-');
+      setText(ratedStat, 0);
+      setText(monthDiff, 'Sign in to see your stats');
+      starIcons.forEach((icon) => { icon.style.opacity = '0.25'; });
+      [segPlan, segWatching, segDone].forEach((segment) => { segment.style.display = 'none'; });
+      showMessage(watchingList, 'Sign in to see what you are watching.', 'Sign in', 'auth.html?returnTo=index.html');
+      showMessage(recentList, 'Sign in to see your recently added titles.', 'Sign in', 'auth.html?returnTo=index.html');
+      return;
+    }
+
+    const { data, error } = await db
+      .from('user_tmdb_titles')
+      .select('id, title, type, genre, release_year, rating, poster_url, status, created_at, updated_at')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw new Error(`Could not load your titles: ${error.message}`);
+    }
+
+    renderDashboard(data || []);
+  };
+
+  loadDashboard().catch((error) => {
+    console.error('Could not load the dashboard:', error);
+    setText(monthDiff, 'Could not load');
+    showMessage(watchingList, error.message);
+    showMessage(recentList, error.message);
+  });
+}

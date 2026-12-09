@@ -16,6 +16,13 @@ Movie Hub is a browser-based movie and series catalog built as separate static H
 
 Navigation is regular browser navigation between HTML files. All pages are accessible while signed out; the Watchlist offers sign-in for an existing list or a link to Explore to start a guest list.
 
+## Implemented features
+
+- **Authentication and Account:** Email/password sign-up and sign-in, guest sessions, display-name and email editing, registered-user password changes, session sign-out, and a completed-title count.
+- **Explore:** Weekly TMDB trending titles and search results, movie/series and genre filters, poster cards, and add-to-watchlist actions.
+- **Watchlist:** Reads the current user's saved TMDB titles and supports searching, movie/series filtering, and sorting by date added, title, or release year.
+- **Data protection:** Per-user rows are restricted by Supabase RLS. Guest sessions use the same authenticated role and user-scoped policies as registered accounts.
+
 ## Project files
 
 - `script/script.js` — shared Supabase client, authentication, Explore, and Watchlist behavior. Page-specific code runs only when that page's expected elements exist.
@@ -87,7 +94,7 @@ RLS and database grants enforce data access; hiding a page or checking sign-in i
 
 ### Implemented versus not yet connected
 
-The Watchlist reads `public.user_tmdb_titles`, groups rows by their saved status, and allows authenticated users to move a title between Plan to Watch, Currently Watching, and Completed. The schema and migration already include the status check, per-user update policy, `authenticated` update grant, and `updated_at` trigger; no additional database change is needed when those are applied. The page does not yet remove titles.
+The Watchlist currently reads the signed-in user's `public.user_tmdb_titles` rows and renders them in the **Plan to Watch** column. Search, type filtering, and sorting are implemented. The **Currently Watching** and **Completed** columns and their counts are still placeholders; the page does not yet move titles between statuses or remove titles. The database schema supports `plan_to_watch`, `watching`, and `completed`, and its RLS policy/grants permit per-user updates and deletes, but the corresponding Watchlist controls are not implemented. The Account completed-title count reads rows whose stored status is `completed`; there is not yet a Watchlist control to set that status.
 
 `public.user_library` is defined and protected by RLS, but no current page reads or writes it. Dashboard and History remain static mockups; their sample numbers are not a user's actual data.
 
@@ -100,7 +107,7 @@ TMDB requests go through the Edge Function named `tmdb`:
 - Trending sends `{ action: "trending" }` and returns this week's trending movies and TV series with normalized metadata.
 - Search sends `{ action: "search", query }` and returns matching movie and TV results.
 - Add sends `{ action: "add", tmdbId, mediaType }`, fetches the title details server-side, and inserts the title into the caller's `user_tmdb_titles` rows with `plan_to_watch` status.
-- Search accepts the public/publishable client; adding requires a user session. Explore creates an anonymous session when needed, and the function uses the caller's Supabase context while RLS limits database access to that user.
+- Search accepts the public/publishable client; adding requires a user session. The function prioritizes user auth over publishable auth, checks `ctx.authMode` for the add action, and gets the row owner from `ctx.userClaims.id`. Explore sends the current session's access token; RLS still limits database access to that user.
 - The function rejects unsupported methods/actions and invalid inputs, and returns explicit errors when TMDB or database operations fail.
 - `window.searchTMDB(query)` is available for browser-console testing.
 
@@ -149,12 +156,13 @@ Then manually verify:
 1. Explore loads trending TMDB titles by default; its type/genre filters and TMDB search work.
 2. A signed-out visitor can navigate all pages; Watchlist prompts for sign-in.
 3. Sign-up, email confirmation (if enabled), sign-in, session display, sign-out, and a valid `returnTo` destination work.
-4. A signed-in user can add a TMDB result, see it in Watchlist, and search/filter/sort the saved list.
+4. A registered or guest user can add a TMDB result, see it in Watchlist, and search/filter/sort the saved list. New titles appear in Plan to Watch; changing status and removing titles are not implemented yet.
 5. Use two test accounts to verify each account can only read its own saved rows.
 
 ## Next steps
 
 - Populate and manage the shared catalog through a trusted administrative workflow.
 - Connect Dashboard, History, and `user_library` to authenticated user data.
-- Add Watchlist title removal.
+- Implement Watchlist status changes, status-column counts, and title removal.
+- Add a safe guest-to-account upgrade flow that preserves the guest's saved titles.
 - Add focused automated tests for auth redirects, TMDB function behavior, and personal-data access.
