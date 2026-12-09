@@ -9,7 +9,7 @@ Movie Hub is a browser-based movie and series catalog built as separate static H
 | Page | Current behavior |
 | --- | --- |
 | `index.html` | Dashboard layout and sample statistics/cards. It does not load user data. |
-| `explore.html` | Loads public catalog rows from Supabase; a search query instead searches TMDB. Signed-in users can add TMDB search results to their watchlist. |
+| `explore.html` | Loads weekly trending movies and series from TMDB by default; a search query searches TMDB. Signed-in users can add TMDB results to their watchlist. |
 | `watchlist.html` | Loads the signed-in user's saved TMDB titles. Supports title search, movie/series filtering, and sorting. |
 | `history.html` | Static layout with sample statistics; it is not connected to a user's viewing history. |
 | `auth.html` | Email/password sign-in, account creation, session display, and sign-out. |
@@ -65,7 +65,7 @@ Apply `supabase/schema.sql` in the Supabase SQL Editor to create the full schema
 - `public.user_library` — a user's relationship to a shared catalog title, with status (`plan_to_watch`, `watching`, or `completed`), progress, personal rating, review, and timestamps.
 - `public.user_tmdb_titles` — a user's saved TMDB title and copied display metadata, with TMDB ID, status, and timestamps. Each user can save a given TMDB ID once.
 
-The schema creates tables but does not seed catalog titles. The Explore catalog therefore stays empty until `public.titles` has data.
+The schema creates tables but does not seed catalog titles. Explore gets its default and search results directly from TMDB through the Edge Function, not from `public.titles`.
 
 ### RLS and grants
 
@@ -86,11 +86,12 @@ The Watchlist currently reads `public.user_tmdb_titles`. Although its table supp
 
 ## Explore and TMDB
 
-When Explore loads, it reads `public.titles` ordered by creation time and builds genre filters from those records. With a non-empty search field, it instead searches TMDB; the request is debounced by 350 ms. Search results can be filtered by movie/series type and genre. Clearing the query returns to the Supabase catalog. Loading, empty, and error states are shown on the page.
+When Explore loads, it requests TMDB's weekly trending movies and TV series through the Edge Function. Typing a query searches TMDB; the request is debounced by 350 ms. Both the trending feed and search results can be filtered by movie/series type and genre. Clearing the query returns to the trending feed. Loading, empty, and error states are shown on the page.
 
 TMDB requests go through the Edge Function named `tmdb`:
 
-- Search sends `{ query }` and returns movie and TV results with normalized metadata.
+- Trending sends `{ action: "trending" }` and returns this week's trending movies and TV series with normalized metadata.
+- Search sends `{ action: "search", query }` and returns matching movie and TV results.
 - Add sends `{ action: "add", tmdbId, mediaType }`, fetches the title details server-side, and inserts the title into the caller's `user_tmdb_titles` rows with `plan_to_watch` status.
 - Search accepts the public/publishable client; adding requires an authenticated user. The function uses the caller's Supabase context, and RLS still limits database access to that user.
 - The function rejects unsupported methods/actions and invalid inputs, and returns explicit errors when TMDB or database operations fail.
@@ -106,7 +107,7 @@ For local development, configure `TMDB_API_KEY` through Supabase's local functio
 
 ## Run locally
 
-1. Configure and start the Supabase project. Apply the schema or the required migration, and set the TMDB secret if testing TMDB search/add.
+1. Configure and start the Supabase project. Apply the schema or the required migration, set the TMDB secret, and deploy the current `tmdb` Edge Function.
 2. Serve the repository over HTTP. For example, from the project root:
 
    ```powershell
@@ -122,7 +123,7 @@ Do not open the HTML files using `file://`; the app imports the Supabase SDK as 
 
 - **Redirect URL not allowed:** Add the exact account-page URL for the origin/port in use to Supabase's allowed redirect URLs.
 - **Account confirmation does not arrive:** Check whether confirmation is enabled, inspect the local email testing service for local development, or verify hosted SMTP/email delivery.
-- **Explore has no catalog titles:** `public.titles` has no seed data by default. Add catalog rows through a trusted administrative path.
+- **Explore cannot load trending titles:** Set `TMDB_API_KEY` and deploy the current `tmdb` Edge Function, which must support the `trending` action.
 - **TMDB search reports it is not configured:** Set `TMDB_API_KEY` as an Edge Function secret and deploy/restart the function in the target environment.
 - **TMDB function returns an unexpected response:** Confirm the deployed function matches `supabase/functions/tmdb/index.ts` and check its logs and TMDB API key.
 - **Watchlist query fails:** Confirm the table migration/schema was applied and that the signed-in user is authenticated. RLS is expected to prevent access to other users' rows.
@@ -138,7 +139,7 @@ node --check script\script.js
 
 Then manually verify:
 
-1. Explore loads catalog rows, and its type/genre filters and TMDB search work.
+1. Explore loads trending TMDB titles by default; its type/genre filters and TMDB search work.
 2. A signed-out visitor can navigate all pages; Watchlist prompts for sign-in.
 3. Sign-up, email confirmation (if enabled), sign-in, session display, sign-out, and a valid `returnTo` destination work.
 4. A signed-in user can add a TMDB result, see it in Watchlist, and search/filter/sort the saved list.

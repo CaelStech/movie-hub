@@ -456,3 +456,14 @@ li.seg--done .dot { background: var(--done); }
   .stats--history { grid-template-columns: 1fr; }
   .select--end { margin-left: 0; }
 }
+
+.poster-fallback {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 8px;
+  background: #35323a;
+  color: #d4d0d8;
+  font-size: 0.8rem;
+  text-align: center;
+}

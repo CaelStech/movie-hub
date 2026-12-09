@@ -102,7 +102,7 @@ export default {
     }
 
     const action = body.action ?? "search";
-    if (action !== "search" && action !== "add") {
+    if (action !== "search" && action !== "trending" && action !== "add") {
       return Response.json({ error: "Unsupported TMDB action." }, { status: 400 });
     }
 
@@ -113,26 +113,34 @@ export default {
     const apiKey = Deno.env.get("TMDB_API_KEY");
     if (!apiKey) {
       console.error("TMDB_API_KEY is not configured.");
-      return Response.json({ error: "TMDB search is not configured." }, { status: 500 });
+      return Response.json({ error: "TMDB is not configured." }, { status: 500 });
     }
 
-    if (action === "search") {
-      if (typeof body.query !== "string" || !body.query.trim()) {
+    if (action === "search" || action === "trending") {
+      const query = typeof body.query === "string" ? body.query.trim() : "";
+      if (action === "search" && !query) {
         return Response.json({ error: "A search query is required." }, { status: 400 });
       }
 
       try {
+        const isSearch = action === "search";
         const [searchData, genreMaps] = await Promise.all([
-          fetchTMDB("search/multi", apiKey, {
-            query: body.query.trim(),
-            include_adult: "false",
-            language: "en-US",
-          }),
+          fetchTMDB(
+            isSearch ? "search/multi" : "trending/all/week",
+            apiKey,
+            isSearch
+              ? {
+                query,
+                include_adult: "false",
+                language: "en-US",
+              }
+              : { language: "en-US" },
+          ),
           loadGenreMaps(apiKey),
         ]);
 
         if (!Array.isArray(searchData.results)) {
-          return Response.json({ error: "TMDB returned an invalid search response." }, { status: 502 });
+          return Response.json({ error: "TMDB returned an invalid results response." }, { status: 502 });
         }
 
         const results = searchData.results
@@ -171,8 +179,8 @@ export default {
 
         return Response.json({ results });
       } catch {
-        console.error("TMDB search failed while contacting TMDB.");
-        return Response.json({ error: "TMDB search request failed." }, { status: 502 });
+        console.error(`TMDB ${action} request failed while contacting TMDB.`);
+        return Response.json({ error: `TMDB ${action} request failed.` }, { status: 502 });
       }
     }
 

@@ -33,7 +33,7 @@ async function searchTMDB(query) {
   }
 
   const { data, error } = await db.functions.invoke('tmdb', {
-    body: { query: query.trim() },
+    body: { action: 'search', query: query.trim() },
   });
 
   if (error) {
@@ -47,6 +47,24 @@ async function searchTMDB(query) {
     throw new Error(
       `TMDB search returned an unexpected response.${functionMessage} ` +
       'Deploy the current supabase/functions/tmdb/index.ts function and set its TMDB_API_KEY secret.',
+    );
+  }
+
+  return data.results;
+}
+
+async function loadTrendingTMDB() {
+  const { data, error } = await db.functions.invoke('tmdb', {
+    body: { action: 'trending' },
+  });
+
+  if (error) {
+    throw new Error(`Could not load trending titles: ${await getFunctionErrorMessage(error)}`);
+  }
+
+  if (!data || !Array.isArray(data.results)) {
+    throw new Error(
+      'TMDB trending returned an unexpected response. Deploy the current tmdb Edge Function.',
     );
   }
 
@@ -202,11 +220,14 @@ if (exploreGrid) {
   const resultCount = document.querySelector('#results-count');
   const showingCount = document.querySelector('#showing-count');
   const sectionTitle = document.querySelector('#discover-title');
-  let catalogTitles = [];
-  let tmdbResults = null;
+  let defaultTMDBTitles = null;
+  let tmdbResults = [];
   let searchTimer;
   let searchRequest = 0;
   let isSearching = false;
+  let isLoading = true;
+  let isLoadingTrending = false;
+  let isSearchResults = false;
   const addedTMDBIds = new Set();
 
   const setStatus = (message, isError = false) => {
@@ -240,15 +261,58 @@ if (exploreGrid) {
     genreSelect.value = genres.includes(selectedGenre) ? selectedGenre : '';
   };
 
-  const redirectToSignIn = () => {
+    const redirectToSignIn = () => {
     const authUrl = new URL('auth.html', window.location.href);
     authUrl.searchParams.set('returnTo', 'explore.html');
     window.location.assign(authUrl);
   };
 
+  const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500';
+
+  function getPosterUrl(title) {
+    const raw = title?.poster_url || title?.poster_path;
+    if (typeof raw !== 'string' || !raw.trim()) return null;
+
+    const value = raw.trim();
+
+    // Keep complete image URLs as-is.
+    if (/^https?:\/\//i.test(value)) return value;
+
+    // Don't treat other URL schemes as image paths.
+    if (/^[a-z][a-z\d+.-]*:/i.test(value)) return null;
+
+    // Assumes relative paths are from TMDB.
+    return `${TMDB_IMAGE_BASE}/${value.replace(/^\/+/, '')}`;
+  }
+
+  function createPoster(title) {
+    const fallback = document.createElement('div');
+    fallback.className = 'poster poster-fallback';
+    fallback.textContent = 'Poster unavailable';
+    fallback.setAttribute('role', 'img');
+    fallback.setAttribute('aria-label', `Poster unavailable for ${title.title}`);
+
+    const src = getPosterUrl(title);
+    if (!src) return fallback;
+
+    const image = document.createElement('img');
+    image.className = 'poster';
+    image.src = src;
+    image.alt = `Poster for ${title.title}`;
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.addEventListener('error', () => image.replaceWith(fallback), { once: true });
+
+    return image;
+  }
+
   const renderTitleCard = (title, isTMDBResult) => {
     const card = document.createElement('article');
     card.className = 'title-card explore-card';
+
+    const main = document.createElement('div');
+    main.className = 'title-main';
+    main.append(createPoster(title));
 
     const info = document.createElement('div');
     info.className = 'title-info';
@@ -322,12 +386,13 @@ if (exploreGrid) {
       info.append(button);
     }
 
-    card.append(info);
+    main.append(info);
+    card.append(main);
     return card;
   };
 
   const renderTitles = () => {
-    const sourceTitles = tmdbResults === null ? catalogTitles : tmdbResults;
+    const sourceTitles = tmdbResults;
     const searchTerm = searchInput.value.trim().toLocaleLowerCase();
     const selectedGenre = genreSelect.value;
     const selectedType = typeSelect.value;
@@ -342,46 +407,58 @@ if (exploreGrid) {
     resultCount.textContent = String(filteredTitles.length);
     showingCount.textContent = String(filteredTitles.length);
     exploreGrid.replaceChildren();
-    sectionTitle.textContent = tmdbResults === null ? 'Discover something good' : 'TMDB search results';
+    sectionTitle.textContent = isSearchResults ? 'TMDB search results' : 'Trending on TMDB';
 
     if (filteredTitles.length === 0) {
-      if (isSearching) {
+      if (isSearching || isLoading) {
         return;
       }
-      const message = tmdbResults !== null && tmdbResults.length === 0
-        ? 'No TMDB titles found.'
-        : sourceTitles.length
-          ? 'No titles match your filters.'
-          : 'No titles found.';
+      const message = sourceTitles.length
+        ? 'No titles match your filters.'
+        : isSearchResults
+          ? 'No TMDB titles found.'
+          : 'No trending TMDB titles found.';
       setStatus(message);
       return;
     }
 
     setStatus('');
     filteredTitles.forEach((title) => {
-      exploreGrid.append(renderTitleCard(title, tmdbResults !== null));
+      exploreGrid.append(renderTitleCard(title, true));
     });
   };
 
-  const loadTitles = async () => {
-    setStatus('Loading titles...');
-
-    const { data, error } = await db
-      .from('titles')
-      .select('id, title, type, genre, release_year, runtime_minutes, rating, description, poster_url, created_at')
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.error('Could not load titles:', error);
-      setStatus(`Could not load titles: ${error.message}`, true);
-      resultCount.textContent = '0';
-      showingCount.textContent = '0';
+  const loadTrendingTitles = async () => {
+    if (isLoadingTrending) {
       return;
     }
 
-    catalogTitles = data || [];
-    updateGenreOptions(catalogTitles);
-    renderTitles();
+    isLoadingTrending = true;
+    isLoading = true;
+    setStatus('Loading trending titles from TMDB...');
+
+    try {
+      defaultTMDBTitles = await loadTrendingTMDB();
+      if (!searchInput.value.trim()) {
+        tmdbResults = defaultTMDBTitles;
+        updateGenreOptions(defaultTMDBTitles);
+      }
+    } catch (error) {
+      console.error('Could not load trending TMDB titles:', error);
+      if (!searchInput.value.trim()) {
+        setStatus(error.message, true);
+        resultCount.textContent = '0';
+        showingCount.textContent = '0';
+      }
+    } finally {
+      isLoadingTrending = false;
+      if (!searchInput.value.trim()) {
+        isLoading = false;
+        if (defaultTMDBTitles !== null) {
+          renderTitles();
+        }
+      }
+    }
   };
 
   searchInput.addEventListener('input', () => {
@@ -391,12 +468,24 @@ if (exploreGrid) {
     isSearching = false;
 
     if (!query) {
-      tmdbResults = null;
-      updateGenreOptions(catalogTitles);
-      renderTitles();
+      isSearchResults = false;
+      if (defaultTMDBTitles === null) {
+        tmdbResults = [];
+        updateGenreOptions([]);
+        isLoading = true;
+        setStatus('Loading trending titles from TMDB...');
+        loadTrendingTitles();
+      } else {
+        tmdbResults = defaultTMDBTitles;
+        isLoading = false;
+        updateGenreOptions(defaultTMDBTitles);
+        renderTitles();
+      }
       return;
     }
 
+    isSearchResults = true;
+    isLoading = false;
     tmdbResults = [];
     updateGenreOptions([]);
     resultCount.textContent = '0';
@@ -436,12 +525,7 @@ if (exploreGrid) {
 
   genreSelect.addEventListener('change', renderTitles);
   typeSelect.addEventListener('change', renderTitles);
-  loadTitles().catch((error) => {
-    console.error('Could not load titles:', error);
-    setStatus(`Could not load titles: ${error.message}`, true);
-    resultCount.textContent = '0';
-    showingCount.textContent = '0';
-  });
+  loadTrendingTitles();
 }
 
 const watchlistPlan = document.querySelector('#list-plan');
@@ -491,14 +575,7 @@ if (watchlistPlan) {
 
       const main = document.createElement('div');
       main.className = 'title-main';
-      if (title.poster_url) {
-        const poster = document.createElement('img');
-        poster.className = 'poster';
-        poster.src = title.poster_url;
-        poster.alt = `${title.title} poster`;
-        poster.loading = 'lazy';
-        main.append(poster);
-      }
+      main.append(createPoster(title));
 
       const info = document.createElement('div');
       info.className = 'title-info';
