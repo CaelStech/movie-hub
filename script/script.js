@@ -4,7 +4,40 @@ const supabaseUrl = 'https://tjzutvmydgaqohwmxazo.supabase.co';
 const supabaseKey = 'sb_publishable_VWDJ_sKWRJrqpXI-rBiMKQ_JGV_EmjV';
 
 const db = createClient(supabaseUrl, supabaseKey);
+const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500';
 let guestSessionPromise = null;
+
+function getPosterUrl(title) {
+  const raw = title?.poster_url || title?.poster_path;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+
+  const value = raw.trim();
+  if (/^https?:\/\//i.test(value)) return value;
+  if (/^[a-z][a-z\d+.-]*:/i.test(value)) return null;
+
+  return `${TMDB_IMAGE_BASE}/${value.replace(/^\/+/, '')}`;
+}
+
+function createPoster(title) {
+  const fallback = document.createElement('div');
+  fallback.className = 'poster poster-fallback';
+  fallback.textContent = 'Poster unavailable';
+  fallback.setAttribute('role', 'img');
+  fallback.setAttribute('aria-label', `Poster unavailable for ${title.title}`);
+
+  const src = getPosterUrl(title);
+  if (!src) return fallback;
+
+  const image = document.createElement('img');
+  image.className = 'poster';
+  image.src = src;
+  image.alt = `Poster for ${title.title}`;
+  image.loading = 'lazy';
+  image.decoding = 'async';
+  image.addEventListener('error', () => image.replaceWith(fallback), { once: true });
+
+  return image;
+}
 
 async function getOrCreateSession() {
   const { data, error } = await db.auth.getSession();
@@ -139,7 +172,18 @@ if (authPage) {
   const sessionHeading = document.querySelector('#session-heading');
   const sessionDescription = document.querySelector('#session-description');
   const signOutButton = document.querySelector('#sign-out-button');
+  const profileForm = document.querySelector('#profile-form');
+  const profileDisplayName = document.querySelector('#profile-display-name');
+  const profileEmailField = document.querySelector('#profile-email-field');
+  const profileEmail = document.querySelector('#profile-email');
+  const guestEmailNote = document.querySelector('#guest-email-note');
+  const securityPanel = document.querySelector('#security-panel');
+  const changePasswordButton = document.querySelector('#change-password-button');
+  const passwordForm = document.querySelector('#password-form');
+  const completedTitleCount = document.querySelector('#completed-title-count');
+  const accountStatMessage = document.querySelector('#account-stat-message');
   let isAnonymousSession = false;
+  let sessionUser = null;
   const returnTargets = new Set(['index.html', 'watchlist.html', 'history.html', 'explore.html']);
   const requestedTarget = new URLSearchParams(window.location.search).get('returnTo');
   const targetUrl = new URL(requestedTarget || 'index.html', window.location.href);
@@ -153,6 +197,26 @@ if (authPage) {
     authMessage.textContent = message;
     authMessage.classList.toggle('auth-message--error', isError);
     authMessage.hidden = false;
+  };
+
+  const loadCompletedTitleCount = async (userId) => {
+    const { count, error } = await db
+      .from('user_tmdb_titles')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .eq('status', 'completed');
+
+    if (error) {
+      console.error('Could not load completed-title count:', error);
+      completedTitleCount.textContent = '—';
+      accountStatMessage.textContent = 'Could not load your completed-title count.';
+      accountStatMessage.hidden = false;
+      return;
+    }
+
+    completedTitleCount.textContent = String(count || 0);
+    accountStatMessage.textContent = '';
+    accountStatMessage.hidden = true;
   };
 
   document.querySelector('#show-sign-up').addEventListener('click', () => {
@@ -217,6 +281,98 @@ if (authPage) {
     }
   });
 
+  profileForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!sessionUser) {
+      showMessage('Your session is unavailable. Refresh the page and try again.', true);
+      return;
+    }
+
+    const displayName = profileDisplayName.value.trim();
+    const requestedEmail = profileEmail.value.trim();
+    const emailChanged = !isAnonymousSession && requestedEmail !== sessionUser.email;
+    const updates = {
+      data: {
+        ...(sessionUser.user_metadata || {}),
+        display_name: displayName,
+      },
+    };
+    if (emailChanged) {
+      updates.email = requestedEmail;
+    }
+
+    const saveButton = profileForm.querySelector('button[type="submit"]');
+    saveButton.disabled = true;
+    saveButton.textContent = 'Saving...';
+    try {
+      const { data, error } = await db.auth.updateUser(updates);
+      if (error) {
+        throw error;
+      }
+
+      if (data.user) {
+        sessionUser = data.user;
+      }
+      profileDisplayName.value =
+        sessionUser.user_metadata?.display_name || sessionUser.user_metadata?.full_name || '';
+      if (!isAnonymousSession) {
+        profileEmail.value = sessionUser.email || requestedEmail;
+      }
+      showMessage(emailChanged
+        ? 'Profile saved. Check your email to confirm the new address.'
+        : 'Profile updated.');
+    } catch (error) {
+      console.error('Could not update account profile:', error);
+      showMessage(`Could not save your profile: ${error.message}`, true);
+    } finally {
+      saveButton.disabled = false;
+      saveButton.textContent = 'Save changes';
+    }
+  });
+
+  changePasswordButton.addEventListener('click', () => {
+    passwordForm.hidden = false;
+    changePasswordButton.hidden = true;
+    passwordForm.querySelector('[name="newPassword"]').focus();
+  });
+
+  document.querySelector('#cancel-password-change').addEventListener('click', () => {
+    passwordForm.reset();
+    passwordForm.hidden = true;
+    changePasswordButton.hidden = false;
+  });
+
+  passwordForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const formData = new FormData(passwordForm);
+    const newPassword = formData.get('newPassword');
+    if (newPassword !== formData.get('confirmPassword')) {
+      showMessage('The new passwords do not match.', true);
+      return;
+    }
+
+    const submitButton = passwordForm.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    submitButton.textContent = 'Updating...';
+    try {
+      const { error } = await db.auth.updateUser({ password: newPassword });
+      if (error) {
+        throw error;
+      }
+
+      passwordForm.reset();
+      passwordForm.hidden = true;
+      changePasswordButton.hidden = false;
+      showMessage('Your password has been updated.');
+    } catch (error) {
+      console.error('Could not update password:', error);
+      showMessage(`Could not update your password: ${error.message}`, true);
+    } finally {
+      submitButton.disabled = false;
+      submitButton.textContent = 'Update password';
+    }
+  });
+
   signOutButton.addEventListener('click', async () => {
     if (
       isAnonymousSession &&
@@ -235,6 +391,7 @@ if (authPage) {
       signedInPanel.hidden = true;
       authForms.hidden = false;
       isAnonymousSession = false;
+      sessionUser = null;
       showMessage('You are signed out.');
     } catch (error) {
       console.error('Could not sign out:', error);
@@ -242,26 +399,36 @@ if (authPage) {
     }
   });
 
-  db.auth.getSession().then(({ data, error }) => {
+  db.auth.getSession().then(async ({ data, error }) => {
     if (error) {
       showMessage(`Could not check your session: ${error.message}`, true);
       return;
     }
 
     if (data.session) {
+      sessionUser = data.session.user;
       authForms.hidden = true;
       signedInPanel.hidden = false;
-      isAnonymousSession = Boolean(data.session.user.is_anonymous);
+      isAnonymousSession = Boolean(sessionUser.is_anonymous);
+      profileDisplayName.value =
+        sessionUser.user_metadata?.display_name || sessionUser.user_metadata?.full_name || '';
+      profileEmail.value = sessionUser.email || '';
+      profileEmail.disabled = isAnonymousSession;
+      profileEmailField.hidden = isAnonymousSession;
+      guestEmailNote.hidden = !isAnonymousSession;
+      securityPanel.hidden = isAnonymousSession;
+
       if (isAnonymousSession) {
         sessionHeading.textContent = 'Guest session';
         sessionDescription.textContent =
-          'Your watchlist is saved to a guest account for this browser. Signing out or clearing site data can make it inaccessible.';
+          'End your guest session on this device.';
         signOutButton.textContent = 'End guest session';
       } else {
-        sessionHeading.textContent = 'You’re signed in';
-        sessionDescription.textContent = `Signed in as ${data.session.user.email}.`;
+        sessionHeading.textContent = 'Session';
+        sessionDescription.textContent = 'Sign out of Movie Hub on this device.';
         signOutButton.textContent = 'Sign out';
       }
+      await loadCompletedTitleCount(sessionUser.id);
     }
   }).catch((error) => {
     console.error('Could not check auth session:', error);
@@ -319,45 +486,6 @@ if (exploreGrid) {
 
     genreSelect.value = genres.includes(selectedGenre) ? selectedGenre : '';
   };
-
-  const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w500';
-
-  function getPosterUrl(title) {
-    const raw = title?.poster_url || title?.poster_path;
-    if (typeof raw !== 'string' || !raw.trim()) return null;
-
-    const value = raw.trim();
-
-    // Keep complete image URLs as-is.
-    if (/^https?:\/\//i.test(value)) return value;
-
-    // Don't treat other URL schemes as image paths.
-    if (/^[a-z][a-z\d+.-]*:/i.test(value)) return null;
-
-    // Assumes relative paths are from TMDB.
-    return `${TMDB_IMAGE_BASE}/${value.replace(/^\/+/, '')}`;
-  }
-
-  function createPoster(title) {
-    const fallback = document.createElement('div');
-    fallback.className = 'poster poster-fallback';
-    fallback.textContent = 'Poster unavailable';
-    fallback.setAttribute('role', 'img');
-    fallback.setAttribute('aria-label', `Poster unavailable for ${title.title}`);
-
-    const src = getPosterUrl(title);
-    if (!src) return fallback;
-
-    const image = document.createElement('img');
-    image.className = 'poster';
-    image.src = src;
-    image.alt = `Poster for ${title.title}`;
-    image.loading = 'lazy';
-    image.decoding = 'async';
-    image.addEventListener('error', () => image.replaceWith(fallback), { once: true });
-
-    return image;
-  }
 
   const renderTitleCard = (title, isTMDBResult) => {
     const card = document.createElement('article');
@@ -616,7 +744,7 @@ if (watchlistPlan) {
     watchlistPlan.replaceChildren();
     filtered.forEach((title) => {
       const card = document.createElement('article');
-      card.className = 'title-card';
+      card.className = 'title-card watchlist-card';
 
       const main = document.createElement('div');
       main.className = 'title-main';

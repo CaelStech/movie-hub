@@ -185,7 +185,7 @@ export default {
       }
     }
 
-    const userId = ctx.userClaims?.sub;
+    const userId = ctx.userClaims?.id;
     if (typeof userId !== "string") {
       return Response.json({ error: "A signed-in user is required." }, { status: 401 });
     }

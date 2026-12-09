@@ -12,7 +12,7 @@ Movie Hub is a browser-based movie and series catalog built as separate static H
 | `explore.html` | Loads weekly trending movies and series from TMDB by default; a search query searches TMDB. Signed-in users and guest sessions can add TMDB results to a watchlist. |
 | `watchlist.html` | Loads the current user's saved TMDB titles. Supports title search, movie/series filtering, and sorting. |
 | `history.html` | Static layout with sample statistics; it is not connected to a user's viewing history. |
-| `auth.html` | Optional email/password sign-in and account creation, plus session display and sign-out. |
+| `auth.html` | Account profile, completed-title count, password settings for registered users, guest/session state, and optional email/password sign-in and account creation. |
 
 Navigation is regular browser navigation between HTML files. All pages are accessible while signed out; the Watchlist offers sign-in for an existing list or a link to Explore to start a guest list.
 
@@ -35,6 +35,9 @@ The Account page uses Supabase Auth:
 - Account creation calls `signUp` and sets the confirmation redirect to the current site's `auth.html`.
 - If sign-up returns a session, the user is sent to the requested in-app destination (or Dashboard). Otherwise, the page asks the user to check their email.
 - Sign-out calls `signOut`. The page checks `getSession` on load, identifies guest sessions separately, and warns before ending a guest session.
+- The Account profile saves a display name to Supabase Auth user metadata and can request an email change through Supabase Auth. Email changes may require confirmation based on the project's Auth settings.
+- Registered users can change their password through `updateUser`; guest sessions have no password, so the Security panel is hidden for them.
+- The workspace summary counts the current user's completed `user_tmdb_titles` rows under RLS.
 - If an Explore visitor has no session, adding a title creates a Supabase anonymous session with `signInAnonymously`; the resulting access token is sent to the `tmdb` Edge Function.
 - Anonymous users still have a Supabase user ID and use the `authenticated` database role. Existing per-user RLS policies continue to restrict rows to that ID.
 - Guest watchlists are stored in Supabase but their session is held in that browser. Signing out or clearing site data can make the guest list inaccessible; guest-to-account linking is not implemented.

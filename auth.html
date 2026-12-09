@@ -75,17 +75,95 @@
 
       <header class="page-head">
         <div>
-          <h1>Your account</h1>
-          <p class="tagline">Sign in to sync your collection, or add titles as a guest.</p>
+          <h1>Account</h1>
+          <p class="tagline">Manage your profile and sign-in settings.</p>
         </div>
       </header>
 
       <p id="auth-message" class="auth-message" role="status" aria-live="polite" hidden></p>
 
-      <section id="signed-in-panel" class="auth-panel" hidden>
-        <h2 id="session-heading">You’re signed in</h2>
-        <p id="session-description" class="auth-copy"></p>
-        <button id="sign-out-button" class="btn-primary" type="button">Sign out</button>
+      <section id="signed-in-panel" class="account-layout" aria-label="Account settings" hidden>
+        <div class="account-main-column">
+          <section class="account-panel">
+            <header class="account-panel-heading">
+              <h2>Profile</h2>
+              <p>Update the name and email on your account.</p>
+            </header>
+
+            <form id="profile-form" class="account-profile-form">
+              <label class="auth-field">
+                <span>Display name</span>
+                <input id="profile-display-name" name="displayName" type="text" autocomplete="name" maxlength="80">
+              </label>
+              <label id="profile-email-field" class="auth-field">
+                <span>Email address</span>
+                <input id="profile-email" name="email" type="email" autocomplete="email">
+              </label>
+              <p id="guest-email-note" class="account-help" hidden>
+                Guest sessions do not have an email address.
+              </p>
+              <div class="account-actions">
+                <button class="btn-primary" type="submit">Save changes</button>
+              </div>
+            </form>
+          </section>
+
+          <section id="security-panel" class="account-panel">
+            <header class="account-panel-heading">
+              <h2>Security</h2>
+              <p>Manage how you sign in to Movie Hub.</p>
+            </header>
+            <div class="account-action-row">
+              <div>
+                <h3>Password</h3>
+                <p>Update the password you use to sign in.</p>
+              </div>
+              <button id="change-password-button" class="account-secondary-button" type="button">
+                Change password
+              </button>
+            </div>
+            <form id="password-form" class="auth-form account-password-form" hidden>
+              <label class="auth-field">
+                <span>New password</span>
+                <input name="newPassword" type="password" autocomplete="new-password" minlength="6" required>
+              </label>
+              <label class="auth-field">
+                <span>Confirm new password</span>
+                <input name="confirmPassword" type="password" autocomplete="new-password" minlength="6" required>
+              </label>
+              <div class="account-actions">
+                <button id="cancel-password-change" class="account-secondary-button" type="button">Cancel</button>
+                <button class="btn-primary" type="submit">Update password</button>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <aside class="account-sidebar">
+          <section class="workspace-summary">
+            <div class="workspace-heading">
+              <span class="workspace-mark" aria-hidden="true">MH</span>
+              <div>
+                <span class="workspace-eyebrow">Your workspace</span>
+                <h2>Personal workspace</h2>
+              </div>
+            </div>
+            <div class="workspace-stat">
+              <strong id="completed-title-count">—</strong>
+              <div>
+                <span>Completed titles</span>
+                <small>From your watchlist</small>
+              </div>
+            </div>
+            <p id="account-stat-message" class="account-stat-message" hidden></p>
+          </section>
+
+          <section class="account-panel account-session-panel">
+            <h2 id="session-heading">Session</h2>
+            <p id="session-description" class="account-panel-copy"></p>
+            <button id="sign-out-button" class="account-secondary-button" type="button">Sign out</button>
+          </section>
+        </aside>
       </section>
 
       <div id="auth-forms" class="auth-panels">
